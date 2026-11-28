@@ -1,5 +1,5 @@
 /*
- * Lepas vehicle card — Matte Titanium OEM edition (Lepas Connect v1.35.0).
+ * Lepas vehicle card — Matte Titanium OEM edition (Lepas Connect v1.36.0).
  *
  * Adaptive single-bundle Web Component:
  *   - Compact 4-tab layout below 680px (Overview, Climate, Charging, Security)
@@ -11,7 +11,7 @@
  *   - No top-level ES module import/export (passes CJS syntax checks and HA module loading)
  */
 (function () {
-  var CARD_VERSION = "1.35.0";
+  var CARD_VERSION = "1.36.0";
   var _socGradSeq = 0;
   var VALID_COLORS = ["grey", "teal", "violet", "black", "white"];
   var VALID_LAYOUTS = ["auto", "compact", "cockpit"];
@@ -96,13 +96,13 @@
   };
 
   var HERO_IMAGES = {
-    grey: "/lepas_card/lepas-hero-grey.png?v=1.35.0",
-    teal: "/lepas_card/lepas-hero-teal.png?v=1.35.0",
-    violet: "/lepas_card/lepas-hero-violet.png?v=1.35.0",
-    black: "/lepas_card/lepas-hero-black.png?v=1.35.0",
-    white: "/lepas_card/lepas-hero-white.png?v=1.35.0",
+    grey: "/lepas_card/lepas-hero-grey.png?v=1.36.0",
+    teal: "/lepas_card/lepas-hero-teal.png?v=1.36.0",
+    violet: "/lepas_card/lepas-hero-violet.png?v=1.36.0",
+    black: "/lepas_card/lepas-hero-black.png?v=1.36.0",
+    white: "/lepas_card/lepas-hero-white.png?v=1.36.0",
   };
-  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.35.0";
+  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.36.0";
 
   var CONFIRM_ACTIONS = Object.freeze({
     wake_car: true,
@@ -1486,6 +1486,22 @@
     return disp;
   }
 
+  function formatConsumptionSampleSub(ent) {
+    if (!ent || !ent.s || ent.s.state === "unavailable" || !ent.s.attributes) return "";
+    var attrs = ent.s.attributes;
+    var sampled = safeNonNegNumber(attrs.sampled_km);
+    if (sampled === null || sampled <= 0) return "";
+    var rSampled = Math.round(sampled);
+    if (rSampled <= 0) return "";
+    var target = safeNonNegNumber(attrs.window_target_km);
+    if (target !== null && target > 0) {
+      var rTarget = Math.round(target);
+      if (sampled >= target || rSampled >= rTarget) return "";
+      return rSampled + "/" + rTarget + " km";
+    }
+    return rSampled + " km";
+  }
+
   function buildConsRowHtml(opts) {
     return '<div class="cons-row' + (opts.hidden ? ' hidden" hidden' : '"') + ' data-bind="' + escapeHtml(opts.rowBind) + '">' +
       '<div class="cons-row-hdr">' +
@@ -1501,6 +1517,7 @@
           return '<div class="cons-cell" data-bind="' + escapeHtml(c.cellBind) + '"' + entAttr + ">" +
             '<span class="cons-cell-lbl">' + escapeHtml(c.label) + "</span>" +
             '<span class="cons-cell-val num" data-bind="' + escapeHtml(c.valBind) + '">—</span>' +
+            (c.subBind ? ('<span class="stats-cell-sub num hidden" data-bind="' + escapeHtml(c.subBind) + '"></span>') : "") +
           "</div>";
         }).join("") +
       "</div>" +
@@ -1579,13 +1596,13 @@
 
     var consBindings = [
       { cell: "consEv50Cell", val: "consEv50Val", ent: vm.avgEnergy50, kind: "ev", unit: "kWh/100 km" },
-      { cell: "consEv100Cell", val: "consEv100Val", ent: vm.evCons100, kind: "ev", unit: "kWh/100 km" },
-      { cell: "consEv1000Cell", val: "consEv1000Val", ent: vm.evCons1000, kind: "ev", unit: "kWh/100 km" },
-      { cell: "consEvStartCell", val: "consEvStartVal", ent: vm.evConsStart, kind: "ev", unit: "kWh/100 km" },
+      { cell: "consEv100Cell", val: "consEv100Val", sub: "consEv100Sub", ent: vm.evCons100, kind: "ev", unit: "kWh/100 km" },
+      { cell: "consEv1000Cell", val: "consEv1000Val", sub: "consEv1000Sub", ent: vm.evCons1000, kind: "ev", unit: "kWh/100 km" },
+      { cell: "consEvStartCell", val: "consEvStartVal", sub: "consEvStartSub", ent: vm.evConsStart, kind: "ev", unit: "kWh/100 km" },
       { cell: "consHyb50Cell", val: "consHyb50Val", ent: vm.avgFuel50, kind: "hybrid", unit: "L/100 km" },
-      { cell: "consHyb100Cell", val: "consHyb100Val", ent: vm.hybCons100, kind: "hybrid", unit: "L/100 km" },
-      { cell: "consHyb1000Cell", val: "consHyb1000Val", ent: vm.hybCons1000, kind: "hybrid", unit: "L/100 km" },
-      { cell: "consHybStartCell", val: "consHybStartVal", ent: vm.hybConsStart, kind: "hybrid", unit: "L/100 km" },
+      { cell: "consHyb100Cell", val: "consHyb100Val", sub: "consHyb100Sub", ent: vm.hybCons100, kind: "hybrid", unit: "L/100 km" },
+      { cell: "consHyb1000Cell", val: "consHyb1000Val", sub: "consHyb1000Sub", ent: vm.hybCons1000, kind: "hybrid", unit: "L/100 km" },
+      { cell: "consHybStartCell", val: "consHybStartVal", sub: "consHybStartSub", ent: vm.hybConsStart, kind: "hybrid", unit: "L/100 km" },
     ];
     for (var csi = 0; csi < consBindings.length; csi += 1) {
       var cb = consBindings[csi];
@@ -1597,6 +1614,14 @@
       var consVals = root.querySelectorAll('[data-bind="' + cb.val + '"], [data-stats-mirror="' + cb.val + '"]');
       for (var vj = 0; vj < consVals.length; vj += 1) {
         consVals[vj].textContent = cellText;
+      }
+      if (cb.sub) {
+        var subText = formatConsumptionSampleSub(cb.ent);
+        var consSubs = root.querySelectorAll('[data-bind="' + cb.sub + '"]');
+        for (var sj = 0; sj < consSubs.length; sj += 1) {
+          consSubs[sj].textContent = subText;
+          consSubs[sj].classList.toggle("hidden", !subText);
+        }
       }
     }
   }
@@ -5211,9 +5236,9 @@
               toggleTitle: t.consUnitToggleTitle,
               cells: [
                 { cellBind: "consEv50Cell", valBind: "consEv50Val", label: t.cons50, ent: ctx.avgEnergy50 },
-                { cellBind: "consEv100Cell", valBind: "consEv100Val", label: t.cons100, ent: ctx.evCons100 },
-                { cellBind: "consEv1000Cell", valBind: "consEv1000Val", label: t.cons1000, ent: ctx.evCons1000 },
-                { cellBind: "consEvStartCell", valBind: "consEvStartVal", label: t.consFromStart, ent: ctx.evConsStart },
+                { cellBind: "consEv100Cell", valBind: "consEv100Val", subBind: "consEv100Sub", label: t.cons100, ent: ctx.evCons100 },
+                { cellBind: "consEv1000Cell", valBind: "consEv1000Val", subBind: "consEv1000Sub", label: t.cons1000, ent: ctx.evCons1000 },
+                { cellBind: "consEvStartCell", valBind: "consEvStartVal", subBind: "consEvStartSub", label: t.consFromStart, ent: ctx.evConsStart },
               ],
             }) +
             buildConsRowHtml({
@@ -5229,9 +5254,9 @@
               toggleTitle: t.consUnitToggleTitle,
               cells: [
                 { cellBind: "consHyb50Cell", valBind: "consHyb50Val", label: t.cons50, ent: ctx.avgFuel50 },
-                { cellBind: "consHyb100Cell", valBind: "consHyb100Val", label: t.cons100, ent: ctx.hybCons100 },
-                { cellBind: "consHyb1000Cell", valBind: "consHyb1000Val", label: t.cons1000, ent: ctx.hybCons1000 },
-                { cellBind: "consHybStartCell", valBind: "consHybStartVal", label: t.consFromStart, ent: ctx.hybConsStart },
+                { cellBind: "consHyb100Cell", valBind: "consHyb100Val", subBind: "consHyb100Sub", label: t.cons100, ent: ctx.hybCons100 },
+                { cellBind: "consHyb1000Cell", valBind: "consHyb1000Val", subBind: "consHyb1000Sub", label: t.cons1000, ent: ctx.hybCons1000 },
+                { cellBind: "consHybStartCell", valBind: "consHybStartVal", subBind: "consHybStartSub", label: t.consFromStart, ent: ctx.hybConsStart },
               ],
             }) +
           "</div>" +

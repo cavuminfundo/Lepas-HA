@@ -479,13 +479,13 @@
         "name": "EV-verbruik (vanaf begin)"
       },
       "hybrid_consumption_100km": {
-        "name": "Hybride verbruik (100 km)"
+        "name": "Brandstofverbruik (100 km)"
       },
       "hybrid_consumption_1000km": {
-        "name": "Hybride verbruik (1000 km)"
+        "name": "Brandstofverbruik (1000 km)"
       },
       "hybrid_consumption_from_start": {
-        "name": "Hybride verbruik (vanaf begin)"
+        "name": "Brandstofverbruik (vanaf start)"
       },
       "charging_energy_today": {
         "name": "Laadenergie (vandaag)"

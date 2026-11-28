@@ -479,13 +479,13 @@
         "name": "EV consumption (from start)"
       },
       "hybrid_consumption_100km": {
-        "name": "Hybrid consumption (100 km)"
+        "name": "Fuel consumption (100 km)"
       },
       "hybrid_consumption_1000km": {
-        "name": "Hybrid consumption (1000 km)"
+        "name": "Fuel consumption (1000 km)"
       },
       "hybrid_consumption_from_start": {
-        "name": "Hybrid consumption (from start)"
+        "name": "Fuel consumption (from start)"
       },
       "charging_energy_today": {
         "name": "Charging energy (today)"

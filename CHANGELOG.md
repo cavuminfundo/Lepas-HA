@@ -16,6 +16,22 @@ dell'integrazione: aggiorna da **HACS → Lepas Connect → Aggiorna**.
 
 ## [Non rilasciato]
 
+## v1.36.0 — 2026-11-28
+
+### 🇬🇧 English
+
+- **Combined Fuel & EV Consumption Windows, `oilSurplus` Anti-Slosh Guard & Card Sample Progress (`consumption.py`, `lepas-card.js`, `strings.json`, `translations/*.json`)**:
+  - **Combined Distance Averaging (`consumption.py`)**: Replaced the split EV/HEV segment queues with a single unified chronological `_segments` queue (capped at `1000 km`) and combined `from_start` accumulators (`km`, `kwh`, `fuel_l`), aligning the `100 km`, `1000 km`, and `From Start` fuel and EV averages with the vehicle's combined `50 km` definition without changing existing entity IDs (`sensor.lepas_{ev,hybrid}_consumption_*`).
+  - **Anti-Slosh Hysteresis & Lossless `v1 -> v2` Migration (`consumption.py`)**: Added `_fuel_anchor` with `REFUEL_THRESHOLD_L = 4.0` to capture delayed post-shutoff `oilSurplus` drops across all driving steps while preventing `±1–3 L` tank slosh oscillations from double-counting fuel, preserving `_fuel_anchor` across `reset_from_start()` and resetting on step-gaps or real refuels, with deterministic uniform-interleaved `v1 -> v2` store migration.
+  - **Card Sample-Progress Subtitles & Labels (`lepas-card.js`, `strings.json`, `translations/*.json`)**: Updated `hybrid_consumption_*` display names to **Fuel consumption** / **Consumo carburante** / **Brandstofverbruik**, and added strict-ES2019 sample-distance subtitles (`sampled_km/target_km` on incomplete `100`/`1000 km` windows and `sampled_km` on `From Start`, hidden once complete). Bumped card assets to `?v=1.36.0`.
+
+### 🇮🇹 Italiano
+
+- **Consumi Combinati EV + Carburante, Protezione Anti-Slosh `oilSurplus` & Avanzamento Campione nella Card (`consumption.py`, `lepas-card.js`, `strings.json`, `translations/*.json`)**:
+  - **Media su Distanza Combinata (`consumption.py`)**: Sostituite le due code separate EV/HEV con un'unica coda cronologica `_segments` (tetto `1000 km`) e accumulatori combinati `from_start` (`km`, `kwh`, `fuel_l`), allineando le medie carburante ed EV su `100 km`, `1000 km` e `Da inizio` alla stessa metrica combinata del `50 km` dell'auto senza modificare gli `entity_id` esistenti (`sensor.lepas_{ev,hybrid}_consumption_*`).
+  - **Isteresi Anti-Slosh & Migrazione Lossless `v1 -> v2` (`consumption.py`)**: Introdotto `_fuel_anchor` con soglia `REFUEL_THRESHOLD_L = 4.0` per registrare anche i cali ritardati di `oilSurplus` dopo lo spegnimento del motore termico ed evitare doppi conteggi sulle oscillazioni `±1–3 L` del galleggiante, preservando `_fuel_anchor` al reset `Da inizio` e riallineandolo su step-gap o rifornimenti reali, con migrazione automatica uniforme `v1 -> v2` dello storage.
+  - **Sottotitoli Campione nella Card & Etichette (`lepas-card.js`, `strings.json`, `translations/*.json`)**: Aggiornati i nomi di `hybrid_consumption_*` in **Consumo carburante** / **Fuel consumption** / **Brandstofverbruik**, e aggiunti in ES2019 stretto i sottotitoli di avanzamento campione (`sampled_km/target_km` sulle finestre parziali `100`/`1000 km` e `sampled_km` su `Da inizio`, nascosti a finestra completa). Aggiornati gli asset della card a `?v=1.36.0`.
+
 ## v1.35.0 — 2026-11-28
 
 ### 🇬🇧 English

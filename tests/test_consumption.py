@@ -90,9 +90,12 @@ def test_ev_and_hybrid_split_and_refuel_recharge_filtering():
         is True
     )
     hyb_100 = t.window_stats("hev", 100.0)
-    assert hyb_100["sampled_km"] == pytest.approx(25.0)
-    assert hyb_100["value"] == pytest.approx(8.0, rel=1e-3)
-    assert hyb_100["electric_kwh_100km"] == pytest.approx(3.68, rel=1e-3)
+    ev_100_combined = t.window_stats("ev", 100.0)
+    assert hyb_100["sampled_km"] == pytest.approx(35.0)
+    assert hyb_100["value"] == pytest.approx(round((2.0 / 35.0) * 100.0, 3))
+    assert hyb_100["electric_kwh_100km"] == pytest.approx(round((2.76 / 35.0) * 100.0, 3))
+    assert ev_100_combined["sampled_km"] == pytest.approx(35.0)
+    assert ev_100_combined["value"] == hyb_100["electric_kwh_100km"]
 
 
 def test_minimum_thresholds_gap_guard_degraded_and_window_trim():
@@ -297,7 +300,8 @@ def test_1000km_queue_cap_hev_net_electric_and_malformed_dict():
     assert stats_fs["sampled_km"] == pytest.approx(1250.0)
     assert stats_fs["progress_pct"] is None
 
-    # HEV engine charging battery yields negative net electric_kwh_100km.
+    # HEV engine charging battery yields negative net kWh delta on that segment,
+    # lowering the combined 100 km window net electric consumption (8 kWh - 5 kWh = 3 kWh).
     t.ingest(
         odo + 20.0,
         95.0,
@@ -308,8 +312,9 @@ def test_1000km_queue_cap_hev_net_electric_and_malformed_dict():
         battery_capacity_kwh=100.0,
     )
     hev = t.window_stats("hev", 100.0)
-    assert hev["value"] == pytest.approx(10.0, rel=1e-3)
-    assert hev["electric_kwh_100km"] == pytest.approx(-25.0, rel=1e-3)
+    assert hev["sampled_km"] == pytest.approx(100.0)
+    assert hev["value"] == pytest.approx(2.0, rel=1e-3)
+    assert hev["electric_kwh_100km"] == pytest.approx(3.0, rel=1e-3)
 
     # Malformed persisted payload must gracefully yield empty tracker.
     bad = ConsumptionTracker.from_dict(
@@ -321,6 +326,464 @@ def test_1000km_queue_cap_hev_net_electric_and_malformed_dict():
         }
     )
     assert bad.window_stats("ev", 100.0)["value"] is None
+    assert bad.window_stats("hev", 100.0)["value"] is None
+
+
+def test_combined_ev_and_fuel_window_stats():
+    t = ConsumptionTracker()
+    t.ingest(
+        1000.0,
+        80.0,
+        40.0,
+        engine_on=False,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    t.ingest(
+        1010.0,
+        70.0,
+        40.0,
+        engine_on=False,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    t.ingest(
+        1035.0,
+        65.0,
+        38.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    ev = t.window_stats("ev", 100.0)
+    hev = t.window_stats("hev", 100.0)
+    assert ev["sampled_km"] == pytest.approx(35.0)
+    assert hev["sampled_km"] == pytest.approx(35.0)
+    assert hev["value"] == pytest.approx(round((2.0 / 35.0) * 100.0, 3))
+    assert ev["value"] == pytest.approx(round((2.76 / 35.0) * 100.0, 3))
+    assert hev["electric_kwh_100km"] == ev["value"]
+
+
+def test_anti_slosh_hysteresis_post_shutoff_lag_and_step_gap_anchor():
+    # Post-shutoff fuel sensor lag while engine_on=False must still be captured.
+    lag = ConsumptionTracker()
+    lag.ingest(
+        1000.0,
+        80.0,
+        41.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    lag.ingest(
+        1010.0,
+        75.0,
+        40.0,
+        engine_on=False,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    assert lag.window_stats("hev", None)["fuel_l"] == pytest.approx(1.0)
+
+    # Slosh oscillation 40 -> 39 -> 40 -> 39 -> 40 -> 39 counts only 1 L net, never 3 L.
+    slosh = ConsumptionTracker()
+    slosh.ingest(
+        1000.0,
+        80.0,
+        40.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    for idx, fuel_val in enumerate((39.0, 40.0, 39.0, 40.0, 39.0), start=1):
+        slosh.ingest(
+            1000.0 + idx * 10.0,
+            80.0 - idx * 2.0,
+            fuel_val,
+            engine_on=True,
+            charging_or_plugged=False,
+            degraded_battery=False,
+            battery_capacity_kwh=18.4,
+        )
+    assert slosh.window_stats("hev", None)["fuel_l"] == pytest.approx(1.0)
+
+    # Parked dip followed by driving at dipped level counts 1 L.
+    parked_drop = ConsumptionTracker()
+    parked_drop.ingest(
+        1000.0,
+        80.0,
+        40.0,
+        engine_on=False,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    assert (
+        parked_drop.ingest(
+            1000.0,
+            80.0,
+            39.0,
+            engine_on=False,
+            charging_or_plugged=False,
+            degraded_battery=False,
+            battery_capacity_kwh=18.4,
+        )
+        is True
+    )
+    parked_drop.ingest(
+        1010.0,
+        75.0,
+        39.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    assert parked_drop.window_stats("hev", None)["fuel_l"] == pytest.approx(1.0)
+
+    # Parked dip followed by warm-up rebound to 40 before driving counts 0 L.
+    parked_rebound = ConsumptionTracker()
+    parked_rebound.ingest(
+        1000.0,
+        80.0,
+        40.0,
+        engine_on=False,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    parked_rebound.ingest(
+        1000.0,
+        80.0,
+        39.0,
+        engine_on=False,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    parked_rebound.ingest(
+        1000.0,
+        80.0,
+        40.0,
+        engine_on=False,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    parked_rebound.ingest(
+        1010.0,
+        75.0,
+        40.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    assert parked_rebound.window_stats("hev", None)["fuel_l"] == pytest.approx(0.0)
+
+    # Stationary refuel (>= 4.0 L) and moving refuel both realign anchor with 0 L consumed.
+    refuel = ConsumptionTracker()
+    refuel.ingest(
+        1000.0,
+        80.0,
+        39.0,
+        engine_on=False,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    assert (
+        refuel.ingest(
+            1000.0,
+            80.0,
+            55.0,
+            engine_on=False,
+            charging_or_plugged=False,
+            degraded_battery=False,
+            battery_capacity_kwh=18.4,
+        )
+        is True
+    )
+    refuel.ingest(
+        1010.0,
+        75.0,
+        53.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    assert refuel.window_stats("hev", None)["fuel_l"] == pytest.approx(2.0)
+    refuel.ingest(
+        1020.0,
+        70.0,
+        60.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    assert refuel.window_stats("hev", None)["fuel_l"] == pytest.approx(2.0)
+    refuel.ingest(
+        1030.0,
+        65.0,
+        59.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    assert refuel.window_stats("hev", None)["fuel_l"] == pytest.approx(3.0)
+
+    # Step-gap (> 50 km or < 0 km) realigns _fuel_anchor so drop during gap is ignored.
+    gap = ConsumptionTracker()
+    gap.ingest(
+        1000.0,
+        80.0,
+        40.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    gap.ingest(
+        1075.0,
+        70.0,
+        35.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    gap.ingest(
+        1085.0,
+        65.0,
+        35.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    assert gap.window_stats("hev", None)["fuel_l"] == pytest.approx(0.0)
+    gap.ingest(
+        1040.0,
+        65.0,
+        31.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    gap.ingest(
+        1050.0,
+        60.0,
+        31.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    assert gap.window_stats("hev", None)["fuel_l"] == pytest.approx(0.0)
+    gap.ingest(
+        1060.0,
+        55.0,
+        30.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    assert gap.window_stats("hev", None)["fuel_l"] == pytest.approx(1.0)
+
+    # Serialization round-trip mid-slosh + reset_from_start() preserve _fuel_anchor = 39.
+    mid = ConsumptionTracker()
+    mid.ingest(
+        1000.0,
+        80.0,
+        40.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    mid.ingest(
+        1010.0,
+        78.0,
+        39.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    mid.ingest(
+        1020.0,
+        76.0,
+        40.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    saved = mid.to_dict()
+    assert saved["last_fuel"] == pytest.approx(40.0)
+    assert saved["fuel_anchor"] == pytest.approx(39.0)
+
+    restored = ConsumptionTracker.from_dict(saved)
+    restored.reset_from_start()
+    assert restored.to_dict()["fuel_anchor"] == pytest.approx(39.0)
+    restored.ingest(
+        1030.0,
+        74.0,
+        39.0,
+        engine_on=True,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    assert restored.window_stats("hev", None)["fuel_l"] == pytest.approx(0.0)
+
+
+def test_v1_to_v2_store_migration_and_corrupt_v2_resilience():
+    v1_payload = {
+        "version": 1,
+        "last_odo": 5000.0,
+        "last_soc": 60.0,
+        "last_fuel": 39.0,
+        "ev_segments": [{"km": 334.0 / 288, "kwh": 74.152 / 288} for _ in range(288)],
+        "hev_segments": [
+            {"km": 37.0 / 30, "kwh": 2.576 / 30, "fuel_l": 3.0 / 30} for _ in range(30)
+        ],
+        "from_start": {
+            "ev_km": 334.0,
+            "ev_kwh": 74.152,
+            "hev_km": 37.0,
+            "hev_fuel_l": 3.0,
+            "hev_kwh": 2.576,
+        },
+    }
+    migrated = ConsumptionTracker.from_dict(v1_payload)
+    fs_hev = migrated.window_stats("hev", None)
+    assert fs_hev["sampled_km"] == pytest.approx(371.0)
+    assert fs_hev["fuel_l"] == pytest.approx(3.0)
+    assert fs_hev["value"] == pytest.approx(0.809)
+    assert fs_hev["electric_kwh_100km"] == pytest.approx(20.681)
+
+    s1000 = migrated.window_stats("hev", WINDOW_1000_KM)
+    assert s1000["sampled_km"] == pytest.approx(371.0)
+    assert s1000["fuel_l"] == pytest.approx(3.0)
+
+    s100 = migrated.window_stats("hev", 100.0)
+    assert s100["sampled_km"] == pytest.approx(100.0)
+    assert s100["fuel_l"] <= 1.5
+
+    dumped = migrated.to_dict()
+    assert dumped["version"] == 2
+    assert dumped["fuel_anchor"] == pytest.approx(39.0)
+
+    # Tie position (ev idx 1 -> 0.5, hev idx 0 -> 0.5) must not raise TypeError.
+    tie = ConsumptionTracker.from_dict(
+        {
+            "version": 1,
+            "ev_segments": [{"km": 10.0, "kwh": 2.0}] * 3,
+            "hev_segments": [{"km": 10.0, "kwh": 0.5, "fuel_l": 0.8}],
+        }
+    )
+    assert tie.window_stats("hev", 100.0)["sampled_km"] == pytest.approx(40.0)
+    assert tie.window_stats("hev", 100.0)["fuel_l"] == pytest.approx(0.8)
+
+    # v1 total > 1000 km trims rolling _segments to 1000.0 km while preserving all from_start.
+    over_cap = ConsumptionTracker.from_dict(
+        {
+            "version": 1,
+            "ev_segments": [{"km": 40.0, "kwh": 8.0}] * 20,
+            "hev_segments": [{"km": 50.0, "kwh": 2.0, "fuel_l": 3.0}] * 10,
+            "from_start": {
+                "ev_km": 800.0,
+                "ev_kwh": 160.0,
+                "hev_km": 500.0,
+                "hev_fuel_l": 30.0,
+                "hev_kwh": 20.0,
+            },
+        }
+    )
+    assert over_cap.window_stats("hev", WINDOW_1000_KM)["sampled_km"] == pytest.approx(1000.0)
+    over_fs = over_cap.window_stats("hev", None)
+    assert over_fs["sampled_km"] == pytest.approx(1300.0)
+    assert over_fs["fuel_l"] == pytest.approx(30.0)
+    assert over_fs["energy_kwh"] == pytest.approx(180.0)
+
+    # v1 with one malformed from_start sub-key preserves valid sibling sub-keys.
+    partial_v1 = ConsumptionTracker.from_dict(
+        {
+            "version": 1,
+            "from_start": {
+                "ev_km": "corrupt",
+                "ev_kwh": 42.0,
+                "hev_km": 58.0,
+                "hev_fuel_l": 4.5,
+                "hev_kwh": 6.0,
+            },
+        }
+    )
+    partial_fs = partial_v1.window_stats("hev", None)
+    assert partial_fs["sampled_km"] == pytest.approx(58.0)
+    assert partial_fs["energy_kwh"] == pytest.approx(48.0)
+    assert partial_fs["fuel_l"] == pytest.approx(4.5)
+
+    # Corrupt v2 segments still restores valid v2 from_start accumulators.
+    corrupt_v2 = ConsumptionTracker.from_dict(
+        {
+            "version": 2,
+            "segments": "bad",
+            "from_start": {"km": 50, "kwh": 10, "fuel_l": 1},
+        }
+    )
+    assert corrupt_v2.window_stats("hev", 100.0)["sampled_km"] == pytest.approx(0.0)
+    v2_fs = corrupt_v2.window_stats("hev", None)
+    assert v2_fs["sampled_km"] == pytest.approx(50.0)
+    assert v2_fs["energy_kwh"] == pytest.approx(10.0)
+    assert v2_fs["fuel_l"] == pytest.approx(1.0)
+
+
+def test_pure_ev_100km_reports_zero_fuel_consumption():
+    t = ConsumptionTracker()
+    t.ingest(
+        1000.0,
+        90.0,
+        40.0,
+        engine_on=False,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    t.ingest(
+        1050.0,
+        65.0,
+        40.0,
+        engine_on=False,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    t.ingest(
+        1100.0,
+        40.0,
+        40.0,
+        engine_on=False,
+        charging_or_plugged=False,
+        degraded_battery=False,
+        battery_capacity_kwh=18.4,
+    )
+    hev_100 = t.window_stats("hev", 100.0)
+    assert hev_100["value"] == pytest.approx(0.0)
+    assert hev_100["sampled_km"] == pytest.approx(100.0)
+    assert hev_100["fuel_l"] == pytest.approx(0.0)
 
 
 async def test_options_flow_persists_battery_capacity(hass):
@@ -484,17 +947,18 @@ async def test_consumption_sensors_and_reset_button_entities(hass, integrazione_
     await hass.async_block_till_done()
 
     ev_100 = hass.states.get("sensor.lepas_ev_consumption_100km")
-    assert ev_100 is not None and float(ev_100.state) == pytest.approx(18.4, rel=1e-2)
+    assert ev_100 is not None and float(ev_100.state) == pytest.approx(9.2, rel=1e-2)
     assert ev_100.attributes["unit_of_measurement"] == "kWh/100 km"
     assert ev_100.attributes["state_class"] == "measurement"
-    assert ev_100.attributes["sampled_km"] == pytest.approx(10.0)
+    assert ev_100.attributes["sampled_km"] == pytest.approx(30.0)
     assert ev_100.attributes["window_target_km"] == pytest.approx(100.0)
-    assert ev_100.attributes["progress_pct"] == pytest.approx(10.0)
+    assert ev_100.attributes["progress_pct"] == pytest.approx(30.0)
 
     hyb_100 = hass.states.get("sensor.lepas_hybrid_consumption_100km")
-    assert hyb_100 is not None and float(hyb_100.state) == pytest.approx(10.0, rel=1e-2)
+    assert hyb_100 is not None and float(hyb_100.state) == pytest.approx(6.667, rel=1e-2)
     assert hyb_100.attributes["unit_of_measurement"] == "L/100 km"
-    assert "electric_consumption_kwh_100km" in hyb_100.attributes
+    assert hyb_100.attributes["sampled_km"] == pytest.approx(30.0)
+    assert hyb_100.attributes["electric_consumption_kwh_100km"] == pytest.approx(9.2, rel=1e-2)
 
     await hass.services.async_call(
         "button",
@@ -505,7 +969,10 @@ async def test_consumption_sensors_and_reset_button_entities(hass, integrazione_
     assert hass.states.get("sensor.lepas_ev_consumption_from_start").state == "unknown"
     assert hass.states.get("sensor.lepas_hybrid_consumption_from_start").state == "unknown"
     assert float(hass.states.get("sensor.lepas_ev_consumption_100km").state) == pytest.approx(
-        18.4, rel=1e-2
+        9.2, rel=1e-2
+    )
+    assert float(hass.states.get("sensor.lepas_hybrid_consumption_100km").state) == pytest.approx(
+        6.667, rel=1e-2
     )
 
 

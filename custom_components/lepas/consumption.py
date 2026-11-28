@@ -1,4 +1,4 @@
-"""Pure Python long-term consumption tracker (EV / Hybrid) with no HA runtime deps."""
+"""Pure Python long-term consumption tracker (combined EV / Fuel) with no HA runtime deps."""
 from __future__ import annotations
 
 import math
@@ -14,6 +14,7 @@ WINDOW_1000_KM = 1000.0
 MAX_STEP_GAP_KM = 50.0
 MIN_SAMPLE_KM_EV = 5.0
 MIN_SAMPLE_KM_HYBRID = 10.0
+REFUEL_THRESHOLD_L = 4.0
 
 ELEC_RANGE_FIELDS = ("pureElectricRange", "dynamicPureElectricRange")
 
@@ -44,13 +45,13 @@ def is_degraded_battery_frame(rt: dict | None) -> bool:
 
 @dataclass
 class _Segment:
-    """Single driving delta in EV or Hybrid mode."""
+    """Single combined driving delta (distance, electric energy, fuel)."""
 
     km: float
     kwh: float
     fuel_l: float = 0.0
 
-    def to_dict(self, include_fuel: bool) -> dict[str, float]:
+    def to_dict(self, include_fuel: bool = True) -> dict[str, float]:
         data: dict[str, float] = {"km": self.km, "kwh": self.kwh}
         if include_fuel:
             data["fuel_l"] = self.fuel_l
@@ -108,20 +109,33 @@ def _slice_window(segments: Sequence[_Segment], target_km: float) -> tuple[float
     return total_km, total_kwh, total_fuel
 
 
+def _interleave_segments(
+    ev_list: list[_Segment], hev_list: list[_Segment]
+) -> list[_Segment]:
+    """Spread v1 EV and HEV segments uniformly by relative position for v2 migration."""
+    tagged: list[tuple[float, int, int, _Segment]] = [
+        ((i + 0.5) / len(ev_list), 0, i, seg) for i, seg in enumerate(ev_list)
+    ]
+    tagged.extend(
+        ((i + 0.5) / len(hev_list), 1, i, seg) for i, seg in enumerate(hev_list)
+    )
+    # Sort on scalar index keys only because _Segment is intentionally non-orderable.
+    tagged.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [item[3] for item in tagged]
+
+
 class ConsumptionTracker:
-    """Tracks EV (kWh/100 km) and Hybrid (L/100 km) consumption over 100/1000 km and From Start."""
+    """Tracks combined EV (kWh/100 km) and fuel (L/100 km) consumption over 100/1000 km and From Start."""
 
     def __init__(self) -> None:
         self._last_odo: float | None = None
         self._last_soc: float | None = None
         self._last_fuel: float | None = None
-        self._ev_segments: deque[_Segment] = deque()
-        self._hev_segments: deque[_Segment] = deque()
-        self._from_start_ev_km: float = 0.0
-        self._from_start_ev_kwh: float = 0.0
-        self._from_start_hev_km: float = 0.0
-        self._from_start_hev_fuel_l: float = 0.0
-        self._from_start_hev_kwh: float = 0.0
+        self._fuel_anchor: float | None = None
+        self._segments: deque[_Segment] = deque()
+        self._from_start_km: float = 0.0
+        self._from_start_kwh: float = 0.0
+        self._from_start_fuel_l: float = 0.0
 
     def ingest(
         self,
@@ -135,6 +149,7 @@ class ConsumptionTracker:
         battery_capacity_kwh: float,
     ) -> bool:
         """Ingest one realtime telemetry frame. Returns True if persisted state changed."""
+        _ = engine_on  # Preserved for coordinator compatibility; fuel is tracked across all driving.
         if degraded_battery:
             return False
         odo = _safe_float(odometer)
@@ -152,6 +167,7 @@ class ConsumptionTracker:
             self._last_odo = odo
             self._last_soc = soc
             self._last_fuel = fuel
+            self._fuel_anchor = fuel
             return True
 
         delta_km = odo - self._last_odo
@@ -159,6 +175,7 @@ class ConsumptionTracker:
             self._last_odo = odo
             self._last_soc = soc
             self._last_fuel = fuel
+            self._fuel_anchor = fuel
             return True
 
         if delta_km == 0.0:
@@ -166,27 +183,37 @@ class ConsumptionTracker:
             if (charging_or_plugged or soc > self._last_soc) and soc != self._last_soc:
                 self._last_soc = soc
                 changed = True
-            if fuel is not None and (self._last_fuel is None or fuel > self._last_fuel):
-                self._last_fuel = fuel
-                changed = True
+            if fuel is not None:
+                if (
+                    self._fuel_anchor is None
+                    or fuel - self._fuel_anchor >= REFUEL_THRESHOLD_L
+                ):
+                    self._fuel_anchor = fuel
+                    self._last_fuel = fuel
+                    changed = True
+                elif fuel != self._last_fuel:
+                    # Keep _fuel_anchor untouched on small stationary dips/slosh so warm-up rebounds cancel out.
+                    self._last_fuel = fuel
+                    changed = True
             return changed
 
         kwh_used = 0.0 if charging_or_plugged else ((self._last_soc - soc) / 100.0) * cap
-        if engine_on:
-            if fuel is not None and self._last_fuel is not None:
-                fuel_used = 0.0 if fuel > self._last_fuel else (self._last_fuel - fuel)
-            else:
-                fuel_used = 0.0
-            self._hev_segments.append(_Segment(km=delta_km, kwh=kwh_used, fuel_l=fuel_used))
-            _trim_queue(self._hev_segments, WINDOW_1000_KM)
-            self._from_start_hev_km += delta_km
-            self._from_start_hev_fuel_l += fuel_used
-            self._from_start_hev_kwh += kwh_used
-        else:
-            self._ev_segments.append(_Segment(km=delta_km, kwh=kwh_used))
-            _trim_queue(self._ev_segments, WINDOW_1000_KM)
-            self._from_start_ev_km += delta_km
-            self._from_start_ev_kwh += kwh_used
+        fuel_used = 0.0
+        if fuel is not None:
+            if (
+                self._fuel_anchor is None
+                or fuel - self._fuel_anchor >= REFUEL_THRESHOLD_L
+            ):
+                self._fuel_anchor = fuel
+            elif fuel < self._fuel_anchor:
+                fuel_used = self._fuel_anchor - fuel
+                self._fuel_anchor = fuel
+
+        self._segments.append(_Segment(km=delta_km, kwh=kwh_used, fuel_l=fuel_used))
+        _trim_queue(self._segments, WINDOW_1000_KM)
+        self._from_start_km += delta_km
+        self._from_start_kwh += kwh_used
+        self._from_start_fuel_l += fuel_used
 
         self._last_odo = odo
         self._last_soc = soc
@@ -199,24 +226,19 @@ class ConsumptionTracker:
         if mode not in ("ev", "hev"):
             raise ValueError(f"Unsupported consumption mode: {mode!r}")
 
+        if target_km is None:
+            km = self._from_start_km
+            kwh = self._from_start_kwh
+            fuel_l = self._from_start_fuel_l
+        else:
+            km, kwh, fuel_l = _slice_window(self._segments, float(target_km))
+
         if mode == "ev":
-            min_km = MIN_SAMPLE_KM_EV
-            if target_km is None:
-                km, kwh, fuel_l = self._from_start_ev_km, self._from_start_ev_kwh, 0.0
-            else:
-                km, kwh, fuel_l = _slice_window(self._ev_segments, float(target_km))
-            ready = km >= min_km
+            ready = km >= MIN_SAMPLE_KM_EV
             value = round((kwh / km) * 100.0, 3) if ready else None
             electric_kwh_100km = None
         else:
-            min_km = MIN_SAMPLE_KM_HYBRID
-            if target_km is None:
-                km = self._from_start_hev_km
-                kwh = self._from_start_hev_kwh
-                fuel_l = self._from_start_hev_fuel_l
-            else:
-                km, kwh, fuel_l = _slice_window(self._hev_segments, float(target_km))
-            ready = km >= min_km
+            ready = km >= MIN_SAMPLE_KM_HYBRID
             value = round((fuel_l / km) * 100.0, 3) if ready else None
             electric_kwh_100km = round((kwh / km) * 100.0, 3) if ready else None
 
@@ -236,34 +258,30 @@ class ConsumptionTracker:
         }
 
     def reset_from_start(self) -> None:
-        """Zero From Start accumulators while keeping rolling queues and baselines intact."""
-        self._from_start_ev_km = 0.0
-        self._from_start_ev_kwh = 0.0
-        self._from_start_hev_km = 0.0
-        self._from_start_hev_fuel_l = 0.0
-        self._from_start_hev_kwh = 0.0
+        """Zero From Start accumulators while keeping rolling queue and baselines intact."""
+        self._from_start_km = 0.0
+        self._from_start_kwh = 0.0
+        self._from_start_fuel_l = 0.0
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize tracker state to a PII-free JSON-compatible dict."""
+        """Serialize tracker state to a PII-free JSON-compatible v2 dict."""
         return {
-            "version": 1,
+            "version": 2,
             "last_odo": self._last_odo,
             "last_soc": self._last_soc,
             "last_fuel": self._last_fuel,
-            "ev_segments": [seg.to_dict(include_fuel=False) for seg in self._ev_segments],
-            "hev_segments": [seg.to_dict(include_fuel=True) for seg in self._hev_segments],
+            "fuel_anchor": self._fuel_anchor,
+            "segments": [seg.to_dict(include_fuel=True) for seg in self._segments],
             "from_start": {
-                "ev_km": self._from_start_ev_km,
-                "ev_kwh": self._from_start_ev_kwh,
-                "hev_km": self._from_start_hev_km,
-                "hev_fuel_l": self._from_start_hev_fuel_l,
-                "hev_kwh": self._from_start_hev_kwh,
+                "km": self._from_start_km,
+                "kwh": self._from_start_kwh,
+                "fuel_l": self._from_start_fuel_l,
             },
         }
 
     @classmethod
     def from_dict(cls, raw: dict | None) -> ConsumptionTracker:
-        """Restore tracker from persisted JSON dict, ignoring malformed entries safely."""
+        """Restore tracker from persisted v1 or v2 JSON dict, ignoring malformed entries safely."""
         tracker = cls()
         if not isinstance(raw, dict):
             return tracker
@@ -275,22 +293,53 @@ class ConsumptionTracker:
             tracker._last_odo = odo
             tracker._last_soc = soc
             tracker._last_fuel = fuel if (fuel is not None and fuel >= 0.0) else None
+            anchor = _safe_float(raw.get("fuel_anchor"))
+            tracker._fuel_anchor = (
+                anchor if (anchor is not None and anchor >= 0.0) else tracker._last_fuel
+            )
 
+        is_v2 = isinstance(raw.get("segments"), list) or raw.get("version") == 2
+        if is_v2:
+            raw_segs = raw.get("segments")
+            if isinstance(raw_segs, list):
+                for item in raw_segs:
+                    seg = _Segment.from_dict(item)
+                    if seg is not None:
+                        tracker._segments.append(seg)
+                _trim_queue(tracker._segments, WINDOW_1000_KM)
+
+            fs = raw.get("from_start")
+            if isinstance(fs, dict):
+                km = _safe_float(fs.get("km"))
+                kwh = _safe_float(fs.get("kwh"))
+                fuel_l = _safe_float(fs.get("fuel_l"))
+                if km is not None and km >= 0.0:
+                    tracker._from_start_km = km
+                if kwh is not None:
+                    tracker._from_start_kwh = kwh
+                if fuel_l is not None and fuel_l >= 0.0:
+                    tracker._from_start_fuel_l = fuel_l
+            return tracker
+
+        ev_list: list[_Segment] = []
         raw_ev = raw.get("ev_segments")
         if isinstance(raw_ev, list):
             for item in raw_ev:
                 seg = _Segment.from_dict(item)
                 if seg is not None:
-                    tracker._ev_segments.append(_Segment(km=seg.km, kwh=seg.kwh))
-            _trim_queue(tracker._ev_segments, WINDOW_1000_KM)
+                    ev_list.append(_Segment(km=seg.km, kwh=seg.kwh, fuel_l=0.0))
 
+        hev_list: list[_Segment] = []
         raw_hev = raw.get("hev_segments")
         if isinstance(raw_hev, list):
             for item in raw_hev:
                 seg = _Segment.from_dict(item)
                 if seg is not None:
-                    tracker._hev_segments.append(seg)
-            _trim_queue(tracker._hev_segments, WINDOW_1000_KM)
+                    hev_list.append(seg)
+
+        if ev_list or hev_list:
+            tracker._segments.extend(_interleave_segments(ev_list, hev_list))
+            _trim_queue(tracker._segments, WINDOW_1000_KM)
 
         fs = raw.get("from_start")
         if isinstance(fs, dict):
@@ -300,13 +349,13 @@ class ConsumptionTracker:
             hev_fuel = _safe_float(fs.get("hev_fuel_l"))
             hev_kwh = _safe_float(fs.get("hev_kwh"))
             if ev_km is not None and ev_km >= 0.0:
-                tracker._from_start_ev_km = ev_km
-            if ev_kwh is not None:
-                tracker._from_start_ev_kwh = ev_kwh
+                tracker._from_start_km += ev_km
             if hev_km is not None and hev_km >= 0.0:
-                tracker._from_start_hev_km = hev_km
-            if hev_fuel is not None and hev_fuel >= 0.0:
-                tracker._from_start_hev_fuel_l = hev_fuel
+                tracker._from_start_km += hev_km
+            if ev_kwh is not None:
+                tracker._from_start_kwh += ev_kwh
             if hev_kwh is not None:
-                tracker._from_start_hev_kwh = hev_kwh
+                tracker._from_start_kwh += hev_kwh
+            if hev_fuel is not None and hev_fuel >= 0.0:
+                tracker._from_start_fuel_l = hev_fuel
         return tracker

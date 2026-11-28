@@ -4087,6 +4087,132 @@ test("LepasCard stats modal fuel consumption cells render single metric without 
   assert.equal(card.shadowRoot.querySelector('[data-bind="consHyb100Val"]').textContent, "6.15 L/100 km");
 });
 
+test("LepasCard stats modal renders sample-progress subtitles for partial and from-start consumption windows", () => {
+  const hass = makeFullHass({
+    "sensor.lepas_ev_consumption_100km": makeState("sensor.lepas_ev_consumption_100km", "17.45", {
+      unit_of_measurement: "kWh/100 km",
+      suggested_display_precision: 2,
+      sampled_km: 100,
+      window_target_km: 100,
+    }),
+    "sensor.lepas_ev_consumption_1000km": makeState("sensor.lepas_ev_consumption_1000km", "16.80", {
+      unit_of_measurement: "kWh/100 km",
+      suggested_display_precision: 2,
+      sampled_km: 371.4,
+      window_target_km: 1000,
+    }),
+    "sensor.lepas_ev_consumption_from_start": makeState("sensor.lepas_ev_consumption_from_start", "16.95", {
+      unit_of_measurement: "kWh/100 km",
+      suggested_display_precision: 2,
+      sampled_km: 371.4,
+      window_target_km: null,
+    }),
+    "sensor.lepas_hybrid_consumption_100km": makeState("sensor.lepas_hybrid_consumption_100km", "0.0", {
+      unit_of_measurement: "L/100 km",
+      suggested_display_precision: 2,
+      sampled_km: 37,
+      window_target_km: 100,
+    }),
+    "sensor.lepas_hybrid_consumption_1000km": makeState("sensor.lepas_hybrid_consumption_1000km", "unknown", {
+      unit_of_measurement: "L/100 km",
+      suggested_display_precision: 2,
+      sampled_km: 6,
+      window_target_km: 1000,
+    }),
+    "sensor.lepas_hybrid_consumption_from_start": makeState("sensor.lepas_hybrid_consumption_from_start", "6.05", {
+      unit_of_measurement: "L/100 km",
+      suggested_display_precision: 2,
+      sampled_km: 120,
+      window_target_km: null,
+    }),
+  }, "it");
+
+  const card = createStatsOpenCard({}, hass);
+  const root = card.shadowRoot;
+  const statsDlg = root.querySelector('dialog[data-bind="statsDialog"]');
+
+  // 1. Exact target reached -> hidden empty subtitle
+  const ev100Sub = statsDlg.querySelector('[data-bind="consEv100Sub"]');
+  assert.ok(ev100Sub);
+  assert.equal(ev100Sub.textContent, "");
+  assert.equal(ev100Sub.classList.contains("hidden"), true);
+
+  // 3. Partial 1000 km window -> rounded integer ratio
+  const ev1000Sub = statsDlg.querySelector('[data-bind="consEv1000Sub"]');
+  assert.ok(ev1000Sub);
+  assert.equal(ev1000Sub.textContent, "371/1000 km");
+  assert.equal(ev1000Sub.classList.contains("hidden"), false);
+
+  // 4. From-start window (window_target_km: null) -> "<N> km"
+  const evStartSub = statsDlg.querySelector('[data-bind="consEvStartSub"]');
+  assert.ok(evStartSub);
+  assert.equal(evStartSub.textContent, "371 km");
+  assert.equal(evStartSub.classList.contains("hidden"), false);
+
+  const hybStartSub = statsDlg.querySelector('[data-bind="consHybStartSub"]');
+  assert.ok(hybStartSub);
+  assert.equal(hybStartSub.textContent, "120 km");
+  assert.equal(hybStartSub.classList.contains("hidden"), false);
+
+  // 5. Hybrid 100 km state "0.0" in km/L mode -> val "—", sub "37/100 km" visible
+  root.querySelector('[data-bind="consHybPerKmBtn"]').click();
+  assert.equal(statsDlg.querySelector('[data-bind="consHyb100Val"]').textContent, "—");
+  const hyb100Sub = statsDlg.querySelector('[data-bind="consHyb100Sub"]');
+  assert.ok(hyb100Sub);
+  assert.equal(hyb100Sub.textContent, "37/100 km");
+  assert.equal(hyb100Sub.classList.contains("hidden"), false);
+
+  // 6a. Hybrid 1000 km state "unknown" with sampled_km: 6 -> "6/1000 km" visible
+  const hyb1000Sub = statsDlg.querySelector('[data-bind="consHyb1000Sub"]');
+  assert.ok(hyb1000Sub);
+  assert.equal(hyb1000Sub.textContent, "6/1000 km");
+  assert.equal(hyb1000Sub.classList.contains("hidden"), false);
+
+  // 7. 50 km modal cells and cockpit mirror slots MUST NOT contain any .stats-cell-sub
+  for (const sel of [
+    '[data-bind="consEv50Cell"]',
+    '[data-bind="consHyb50Cell"]',
+    '[data-stats-mirror="consEv50Cell"]',
+    '[data-stats-mirror="consHyb50Cell"]',
+  ]) {
+    const cell = root.querySelector(sel);
+    assert.ok(cell, `${sel} must exist`);
+    assert.equal(cell.querySelector(".stats-cell-sub"), null, `${sel} must not render .stats-cell-sub`);
+  }
+
+  // 2 & 6b. Rounding boundary (99.6/100 must hide instead of "100/100 km") and sampled_km: 0 hides sub
+  card.hass = makeFullHass({
+    "sensor.lepas_ev_consumption_100km": makeState("sensor.lepas_ev_consumption_100km", "17.45", {
+      unit_of_measurement: "kWh/100 km",
+      suggested_display_precision: 2,
+      sampled_km: 99.6,
+      window_target_km: 100,
+    }),
+    "sensor.lepas_hybrid_consumption_1000km": makeState("sensor.lepas_hybrid_consumption_1000km", "unknown", {
+      unit_of_measurement: "L/100 km",
+      suggested_display_precision: 2,
+      sampled_km: 0,
+      window_target_km: 1000,
+    }),
+  }, "it");
+  assert.equal(ev100Sub.textContent, "");
+  assert.equal(ev100Sub.classList.contains("hidden"), true);
+  assert.equal(hyb1000Sub.textContent, "");
+  assert.equal(hyb1000Sub.classList.contains("hidden"), true);
+
+  // 6c. state "unavailable" with positive sampled_km hides sub
+  card.hass = makeFullHass({
+    "sensor.lepas_hybrid_consumption_1000km": makeState("sensor.lepas_hybrid_consumption_1000km", "unavailable", {
+      unit_of_measurement: "L/100 km",
+      suggested_display_precision: 2,
+      sampled_km: 6,
+      window_target_km: 1000,
+    }),
+  }, "it");
+  assert.equal(hyb1000Sub.textContent, "");
+  assert.equal(hyb1000Sub.classList.contains("hidden"), true);
+});
+
 test("Live charging power tile uses Power label (IT/EN/NL) and displays kW", () => {
   const h = LepasCard._helpers;
   assert.equal(h.getTexts("it").powerLbl, "Potenza");

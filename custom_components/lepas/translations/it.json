@@ -479,13 +479,13 @@
         "name": "Consumo elettrico (da inizio)"
       },
       "hybrid_consumption_100km": {
-        "name": "Consumo ibrido (100 km)"
+        "name": "Consumo carburante (100 km)"
       },
       "hybrid_consumption_1000km": {
-        "name": "Consumo ibrido (1000 km)"
+        "name": "Consumo carburante (1000 km)"
       },
       "hybrid_consumption_from_start": {
-        "name": "Consumo ibrido (da inizio)"
+        "name": "Consumo carburante (da inizio)"
       },
       "charging_energy_today": {
         "name": "Energia ricarica (oggi)"
