@@ -628,7 +628,7 @@ async def test_new_services_and_apply_native(hass, cloud, monkeypatch):
         )
         assert any(k == "partenza_prog_on" for k, _ in sent)
 
-        # set_departure_climate_extras
+        # set_departure_climate_extras (default weekly + quick scope + validation)
         await hass.services.async_call(
             DOMAIN,
             "set_departure_climate_extras",
@@ -636,6 +636,29 @@ async def test_new_services_and_apply_native(hass, cloud, monkeypatch):
             blocking=True,
         )
         assert coord.departure_climate_extras == ["steering_wheel_heating"]
+        assert coord.quick_departure_climate_extras == []
+
+        await hass.services.async_call(
+            DOMAIN,
+            "set_departure_climate_extras",
+            {"extras": ["driver_seat_heating"], "scope": "quick"},
+            blocking=True,
+        )
+        assert coord.quick_departure_climate_extras == ["driver_seat_heating"]
+        assert coord.departure_climate_extras == ["steering_wheel_heating"]
+        assert (
+            hass.states.get("sensor.lepas_next_departure").attributes["quick_climate_extras"]
+            == ["driver_seat_heating"]
+        )
+
+        await hass.services.async_call(
+            DOMAIN,
+            "set_departure_climate_extras",
+            {"extras": ["passenger_seat_heating"], "scope": "weekly"},
+            blocking=True,
+        )
+        assert coord.departure_climate_extras == ["passenger_seat_heating"]
+        assert coord.quick_departure_climate_extras == ["driver_seat_heating"]
 
         with pytest.raises(ServiceValidationError):
             await hass.services.async_call(
@@ -644,6 +667,15 @@ async def test_new_services_and_apply_native(hass, cloud, monkeypatch):
                 {"extras": ["not_a_valid_extra"]},
                 blocking=True,
             )
+
+        for bad_scope in ("invalid_scope", None, 123):
+            with pytest.raises(ServiceValidationError):
+                await hass.services.async_call(
+                    DOMAIN,
+                    "set_departure_climate_extras",
+                    {"extras": ["steering_wheel_heating"], "scope": bad_scope},
+                    blocking=True,
+                )
 
         # set_battery_pack_heat
         sent.clear()
@@ -1738,4 +1770,101 @@ async def test_quick_departure_hold_stays_synced_until_expiry_and_guards_edges(h
     assert len(events) >= 1
     assert coord.has_pending_departure_changes() is True
     assert dp._synced_with_ha(car_quick["appointmentTravelSetVOS"][0]) is False
+
+
+async def test_scoped_climate_extras_closing_guard_preclimate_dispatch_and_quick_hold_duration(
+    hass, monkeypatch
+):
+    tz = timezone.utc
+    coord = _make_coord(
+        hass,
+        data={
+            DATA_VEHICLE_FEATURES: {
+                "driver_seat_heating": True,
+                "passenger_seat_heating": True,
+                "steering_wheel_heating": True,
+                "front_windshield_electric": False,
+            }
+        },
+        entry_id="scoped_extras_dispatch",
+    )
+    coord.departure_climate_mode = "anywhere"
+    coord.departure_preclimate_duration = 20
+    coord.quick_departure_preclimate_duration = 5
+
+    # Scoped assignment & filtering
+    w_res = await coord.async_set_departure_climate_extras(
+        ["passenger_seat_heating", "windshield_defrost"], scope="weekly"
+    )
+    q_res = await coord.async_set_departure_climate_extras(
+        ["driver_seat_heating", "steering_wheel_heating", "windshield_defrost"],
+        scope="quick",
+    )
+    assert w_res == ["passenger_seat_heating"]
+    assert q_res == ["driver_seat_heating", "steering_wheel_heating"]
+    assert coord.departure_climate_extras == ["passenger_seat_heating"]
+    assert coord.quick_departure_climate_extras == [
+        "driver_seat_heating",
+        "steering_wheel_heating",
+    ]
+
+    with pytest.raises(ValueError):
+        await coord.async_set_departure_climate_extras(["driver_seat_heating"], scope="daily")
+
+    # active_quick_hold_occurrence uses quick_departure_preclimate_duration (5m), NOT weekly (20m)
+    hold_until = datetime(2026, 11, 27, 20, 40, tzinfo=tz)
+    coord.native_departure_sync = True
+    coord.quick_departure_enabled = False
+    coord._quick_native_until = hold_until
+    coord._applied_schedule_sig = json.dumps({"w": [], "q": [True, 20 * 60 + 40]})
+    hold_occ = coord.active_quick_hold_occurrence(datetime(2026, 11, 27, 20, 35, tzinfo=tz))
+    assert hold_occ is not None
+    assert hold_occ.climate_start_at == datetime(2026, 11, 27, 20, 35, tzinfo=tz)
+    coord._quick_native_until = None
+    coord._applied_schedule_sig = None
+
+    # _maybe_trigger_preclimate dispatches quick duration + quick extras for quick, weekly for weekly
+    sent: list[tuple[str, dict | None]] = []
+
+    async def fake_send(key: str, params: dict | None = None) -> str:
+        sent.append((key, params))
+        return "ok"
+
+    monkeypatch.setattr(coord, "async_send_command", fake_send)
+
+    coord.quick_departure_enabled = True
+    coord.quick_departure_minutes = 7 * 60
+    quick_occ = coord.next_departure_occurrence(datetime(2026, 11, 16, 6, 55, tzinfo=tz))
+    assert quick_occ is not None and quick_occ.source == "quick"
+    await coord._maybe_trigger_preclimate(quick_occ)
+    assert sent == [
+        ("clima_on", {"temperature": "21.0", "times": "5"}),
+        ("sedile_guida_caldo", {"times": "5"}),
+        ("volante_caldo", None),
+    ]
+
+    sent.clear()
+    coord.quick_departure_enabled = False
+    coord.departure_weekly[1] = (True, 8 * 60)
+    weekly_occ = coord.next_departure_occurrence(datetime(2026, 11, 16, 7, 40, tzinfo=tz))
+    assert weekly_occ is not None and weekly_occ.source == "weekly"
+    await coord._maybe_trigger_preclimate(weekly_occ)
+    assert sent == [
+        ("clima_on", {"temperature": "21.0", "times": "20"}),
+        ("sedile_passeggero_caldo", {"times": "20"}),
+    ]
+
+    # closing=True validates invalid scope first and returns scope-specific copy without mutating
+    coord._timers.close()
+    with pytest.raises(ValueError):
+        await coord.async_set_departure_climate_extras(["driver_seat_heating"], scope="bogus")
+
+    q_copy = await coord.async_set_departure_climate_extras(["passenger_seat_heating"], scope="quick")
+    w_copy = await coord.async_set_departure_climate_extras(["driver_seat_heating"], scope="weekly")
+    assert q_copy == ["driver_seat_heating", "steering_wheel_heating"]
+    assert w_copy == ["passenger_seat_heating"]
+    q_copy.append("mutated")
+    w_copy.append("mutated")
+    assert coord.quick_departure_climate_extras == ["driver_seat_heating", "steering_wheel_heating"]
+    assert coord.departure_climate_extras == ["passenger_seat_heating"]
 

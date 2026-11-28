@@ -1,5 +1,5 @@
 /*
- * Lepas vehicle card — Matte Titanium OEM edition (Lepas Connect v1.34.4).
+ * Lepas vehicle card — Matte Titanium OEM edition (Lepas Connect v1.35.0).
  *
  * Adaptive single-bundle Web Component:
  *   - Compact 4-tab layout below 680px (Overview, Climate, Charging, Security)
@@ -11,7 +11,7 @@
  *   - No top-level ES module import/export (passes CJS syntax checks and HA module loading)
  */
 (function () {
-  var CARD_VERSION = "1.34.4";
+  var CARD_VERSION = "1.35.0";
   var _socGradSeq = 0;
   var VALID_COLORS = ["grey", "teal", "violet", "black", "white"];
   var VALID_LAYOUTS = ["auto", "compact", "cockpit"];
@@ -96,13 +96,13 @@
   };
 
   var HERO_IMAGES = {
-    grey: "/lepas_card/lepas-hero-grey.png?v=1.34.4",
-    teal: "/lepas_card/lepas-hero-teal.png?v=1.34.4",
-    violet: "/lepas_card/lepas-hero-violet.png?v=1.34.4",
-    black: "/lepas_card/lepas-hero-black.png?v=1.34.4",
-    white: "/lepas_card/lepas-hero-white.png?v=1.34.4",
+    grey: "/lepas_card/lepas-hero-grey.png?v=1.35.0",
+    teal: "/lepas_card/lepas-hero-teal.png?v=1.35.0",
+    violet: "/lepas_card/lepas-hero-violet.png?v=1.35.0",
+    black: "/lepas_card/lepas-hero-black.png?v=1.35.0",
+    white: "/lepas_card/lepas-hero-white.png?v=1.35.0",
   };
-  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.34.4";
+  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.35.0";
 
   var CONFIRM_ACTIONS = Object.freeze({
     wake_car: true,
@@ -117,6 +117,8 @@
     apply_charging_schedule: true,
     apply_departure_schedule: true,
     disable_departure_schedule: true,
+    quick_apply_departure_schedule: true,
+    quick_disable_departure_schedule: true,
     unlock: true,
     quick_unlock: true,
     trunk_open: true,
@@ -245,6 +247,8 @@
       departureStatus: "Stato",
       nextDeparture: "Prossima partenza",
       quickDeparture: "Partenza rapida",
+      quickDepartureNote: "Partenza singola una tantum: dopo la partenza o la scadenza torna al piano settimanale.",
+      scheduleTabsAriaLabel: "Pianificazioni ricarica e partenze",
       syncCharge: "Allinea ricarica",
       depClimateMode: "Clima partenza",
       depPreheatDuration: "Durata preriscaldamento",
@@ -474,10 +478,12 @@
       synced: "Synced",
       pendingSync: "Pending sync",
       daysFallback2131: "All-days fallback (permission 2131)",
-      departures: "Departure scheduler",
+      departures: "Scheduled departures",
       departureStatus: "Status",
       nextDeparture: "Next departure",
       quickDeparture: "Quick departure",
+      quickDepartureNote: "One-time departure: automatically reverts to the weekly schedule after departure or expiry.",
+      scheduleTabsAriaLabel: "Charging and departure schedules",
       syncCharge: "Sync charging",
       depClimateMode: "Departure climate",
       depPreheatDuration: "Pre-heating duration",
@@ -707,10 +713,12 @@
       synced: "Gesynchroniseerd",
       pendingSync: "Wacht op sync",
       daysFallback2131: "Alle dagen (permissie 2131)",
-      departures: "Vertrekschema",
+      departures: "Gepland vertrek",
       departureStatus: "Status",
       nextDeparture: "Volgend vertrek",
       quickDeparture: "Snel vertrek",
+      quickDepartureNote: "Eenmalig vertrek: keert na vertrek of vervaldatum automatisch terug naar het weekschema.",
+      scheduleTabsAriaLabel: "Laad- en vertrekschema's",
       syncCharge: "Laden synchroniseren",
       depClimateMode: "Vertrekklimaat",
       depPreheatDuration: "Voorverwarmingsduur",
@@ -2285,6 +2293,9 @@
         p + s + '.panel[data-panel="charging"] [data-bind="depSurface"] { gap: 7px; padding: 10px 12px; }',
         p + s + '.panel[data-panel="charging"] [data-bind="depSurface"] .ctrl-btn { min-height: 36px; }',
         p + s + '.panel[data-panel="charging"] [data-bind="depSurface"] .ctrl-input, ' + s + '.panel[data-panel="charging"] [data-bind="depSurface"] .ctrl-select { min-height: 36px; }',
+        p + s + '.panel[data-panel="charging"] [data-bind="quickDepSurface"] { gap: 7px; padding: 10px 12px; }',
+        p + s + '.panel[data-panel="charging"] [data-bind="quickDepSurface"] .ctrl-btn { min-height: 36px; }',
+        p + s + '.panel[data-panel="charging"] [data-bind="quickDepSurface"] .ctrl-input, ' + s + '.panel[data-panel="charging"] [data-bind="quickDepSurface"] .ctrl-select { min-height: 36px; }',
         p + s + '.panel[data-panel="charging"] .dep-summary-row { min-height: 38px; padding: 6px 10px; }',
         p + s + '.panel[data-panel="charging"] .day-chip { min-height: 44px; padding: 3px 2px; }',
         p + s + '.panel[data-panel="charging"] .dep-subbox { padding-top: 6px; gap: 5px; }',
@@ -2551,6 +2562,12 @@
       ".overview-extras.is-active { display: flex; flex-direction: column; gap: 12px; }",
       ".cockpit-wake-btn { display: none; }",
       ".schedule-switcher { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }",
+      ".schedule-switcher.has-3-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }",
+      ".schedule-switcher .seg-btn { position: relative; min-width: 0; min-height: 44px; padding: 6px 5px; white-space: normal; overflow-wrap: break-word; text-align: center; line-height: 1.15; flex-direction: row; flex-wrap: nowrap; justify-content: center; gap: 5px; font-size: 0.76rem; }",
+      ".schedule-switcher .seg-btn.is-active, .schedule-switcher .seg-btn[aria-selected=\"true\"] { background: #262B34; color: var(--lp-text); border-color: rgba(255, 255, 255, 0.16); font-weight: 600; }",
+      ".schedule-switcher .seg-btn[aria-selected=\"true\"]::after { content: \"\"; position: absolute; left: 18%; right: 18%; bottom: 2px; border-bottom: 2px solid var(--lp-text); }",
+      ".sched-tab-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--lp-emerald); flex-shrink: 0; }",
+      ".quick-dep-note { margin: 0; font-size: 0.74rem; line-height: 1.35; color: var(--lp-text-secondary); }",
       ".schedule-panels-stack { display: grid; grid-template-columns: minmax(0, 1fr); }",
       ".schedule-panels-stack > [data-schedule-panel] { grid-area: 1 / 1; min-width: 0; }",
       ".is-schedule-hidden { visibility: hidden; pointer-events: none; }",
@@ -2812,12 +2829,16 @@
       this._chargeWindowModeState = null;
       this._homePowerAutoState = null;
       this._optimisticClimateExtras = null;
+      this._optimisticQuickClimateExtras = null;
       this._optimisticTimer = null;
       this._currentClimateExtras = [];
       this._currentClimateExtrasBaseSig = "";
+      this._currentQuickClimateExtras = [];
+      this._currentQuickClimateExtrasBaseSig = "";
       this._allowedClimateExtras = [];
       this._currentEntryId = null;
       this._climateExtrasReqSeq = 0;
+      this._quickClimateExtrasReqSeq = 0;
       this._statsScope = "all";
       this._statsChartRange = "7d";
       this._statsOpen = false;
@@ -2830,6 +2851,7 @@
       this._cmdTtlTimer = null;
       this._renderedCliDurKey = "";
       this._renderedDepCliDurKey = "";
+      this._renderedQuickDepCliDurKey = "";
       var selfRef = this;
       this._dialogCtrl = createConfirmDialogController(this, {
         closeOnConfirmImmediate: true,
@@ -2911,6 +2933,7 @@
       this._optimisticHomePowerAuto = null;
       this._optimisticChargeDays = null;
       this._optimisticClimateExtras = null;
+      this._optimisticQuickClimateExtras = null;
       this._dialogCtrl.destroy();
       this._pendingKeys.clear();
       this._statsOpen = false;
@@ -2942,6 +2965,7 @@
         "_optimisticHomePowerAuto",
         "_optimisticChargeDays",
         "_optimisticClimateExtras",
+        "_optimisticQuickClimateExtras",
       ];
       var now = Date.now();
       var minRem = null;
@@ -3358,7 +3382,7 @@
       if (schedTabEl) {
         ev.stopPropagation();
         var nextSchedTab = schedTabEl.getAttribute("data-schedule-tab");
-        if ((nextSchedTab === "charge" || nextSchedTab === "departure") && nextSchedTab !== this._scheduleTab) {
+        if ((nextSchedTab === "charge" || nextSchedTab === "departure" || nextSchedTab === "quick") && nextSchedTab !== this._scheduleTab) {
           this._scheduleTab = nextSchedTab;
           this._syncScheduleTabUi(this.shadowRoot);
         }
@@ -3452,7 +3476,8 @@
       var cliExtraEl = target.closest("[data-climate-extra]");
       if (cliExtraEl) {
         ev.stopPropagation();
-        this._handleClimateExtraToggle(cliExtraEl.getAttribute("data-climate-extra"));
+        var cliScope = cliExtraEl.getAttribute("data-climate-extra-scope") || "weekly";
+        this._handleClimateExtraToggle(cliExtraEl.getAttribute("data-climate-extra"), cliScope);
         return;
       }
 
@@ -3502,6 +3527,36 @@
           ev.preventDefault();
         }
         return;
+      }
+      var schedTabKeyEl = target.closest("[data-schedule-tab]");
+      if (schedTabKeyEl && (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Home" || ev.key === "End")) {
+        var tablistEl = schedTabKeyEl.closest('[role="tablist"]');
+        var tabBtns = tablistEl ? tablistEl.querySelectorAll("[data-schedule-tab]") : [];
+        if (tabBtns.length > 1) {
+          var curIdx = -1;
+          for (var kti = 0; kti < tabBtns.length; kti += 1) {
+            if (tabBtns[kti] === schedTabKeyEl) {
+              curIdx = kti;
+              break;
+            }
+          }
+          if (curIdx >= 0) {
+            ev.preventDefault();
+            var nxtIdx = curIdx;
+            if (ev.key === "ArrowRight") nxtIdx = (curIdx + 1) % tabBtns.length;
+            else if (ev.key === "ArrowLeft") nxtIdx = (curIdx - 1 + tabBtns.length) % tabBtns.length;
+            else if (ev.key === "Home") nxtIdx = 0;
+            else if (ev.key === "End") nxtIdx = tabBtns.length - 1;
+            var nxtBtn = tabBtns[nxtIdx];
+            var nxtTab = nxtBtn.getAttribute("data-schedule-tab");
+            if (nxtTab === "charge" || nxtTab === "departure" || nxtTab === "quick") {
+              this._scheduleTab = nxtTab;
+              this._syncScheduleTabUi(this.shadowRoot);
+            }
+            if (typeof nxtBtn.focus === "function") nxtBtn.focus();
+            return;
+          }
+        }
       }
       if (ev.key !== "Enter" && ev.key !== " ") return;
       if (target.tagName === "BUTTON" || target.tagName === "INPUT" || target.tagName === "SELECT") return;
@@ -3699,36 +3754,51 @@
       }
     }
 
-    _handleClimateExtraToggle(extraKey) {
+    _handleClimateExtraToggle(extraKey, scope) {
       if (!this._hass || !Object.prototype.hasOwnProperty.call(CLIMATE_EXTRA_META, extraKey)) return;
       if (!Array.isArray(this._allowedClimateExtras) || this._allowedClimateExtras.indexOf(extraKey) < 0) return;
-      var pendingKey = "climate_extra:" + extraKey;
+      var normScope = scope === "quick" ? "quick" : "weekly";
+      var pendingKey = "climate_extra:" + normScope + ":" + extraKey;
       if (this._pendingKeys.has(pendingKey)) return;
 
-      var curExtras = this._currentClimateExtras || [];
+      var isQuick = normScope === "quick";
+      var curExtras = isQuick ? (this._currentQuickClimateExtras || []) : (this._currentClimateExtras || []);
       var nextExtras = computeToggleClimateExtras(curExtras, extraKey);
-      var baseSig = this._currentClimateExtrasBaseSig || "";
+      var baseSig = isQuick ? (this._currentQuickClimateExtrasBaseSig || "") : (this._currentClimateExtrasBaseSig || "");
       var self = this;
       var lang = getLang(this._hass);
       var t = getTexts(lang);
 
       // Sequence token prevents stale async failures from clearing newer selections.
-      this._climateExtrasReqSeq = (this._climateExtrasReqSeq || 0) + 1;
-      var reqSeq = this._climateExtrasReqSeq;
+      var reqSeq;
+      if (isQuick) {
+        this._quickClimateExtrasReqSeq = (this._quickClimateExtrasReqSeq || 0) + 1;
+        reqSeq = this._quickClimateExtrasReqSeq;
+        this._optimisticQuickClimateExtras = { extras: nextExtras.slice(), baseSig: baseSig, ts: Date.now() };
+      } else {
+        this._climateExtrasReqSeq = (this._climateExtrasReqSeq || 0) + 1;
+        reqSeq = this._climateExtrasReqSeq;
+        this._optimisticClimateExtras = { extras: nextExtras.slice(), baseSig: baseSig, ts: Date.now() };
+      }
 
       this._errorMsg = null;
-      this._optimisticClimateExtras = { extras: nextExtras.slice(), baseSig: baseSig, ts: Date.now() };
       this._armOptimisticTimer();
       this._pendingKeys.add(pendingKey);
       this._render(this._hass);
 
       var svcData = { extras: nextExtras.slice() };
       if (this._currentEntryId) svcData.entry_id = this._currentEntryId;
+      if (isQuick) svcData.scope = "quick";
 
       var onFail = function (err) {
         self._pendingKeys.delete(pendingKey);
-        if (reqSeq === self._climateExtrasReqSeq) {
-          self._optimisticClimateExtras = null;
+        var curSeq = isQuick ? self._quickClimateExtrasReqSeq : self._climateExtrasReqSeq;
+        if (reqSeq === curSeq) {
+          if (isQuick) {
+            self._optimisticQuickClimateExtras = null;
+          } else {
+            self._optimisticClimateExtras = null;
+          }
           self._armOptimisticTimer();
           self._errorMsg = (err && err.message) ? String(err.message) : t.commandFailed;
         }
@@ -3865,6 +3935,7 @@
       // Climate entities
       var cliDur = this._findDomain(items, "number", "climate_duration");
       var depCliDur = this._findDomain(items, "number", "departure_preclimate_duration");
+      var quickDepCliDur = this._findDomain(items, "number", "quick_departure_preclimate_duration");
       var setTempL = this._findDomain(items, "sensor", "set_temperature_left");
       var setTempR = this._findDomain(items, "sensor", "set_temperature_right");
       var airPurif = this._findDomain(items, "binary_sensor", "air_purification");
@@ -4062,6 +4133,7 @@
       };
       var cliDurOptsSig = regDurationActions(cliDur, "climate_duration");
       var depCliDurOptsSig = regDurationActions(depCliDur, "departure_preclimate_duration");
+      var quickDepCliDurOptsSig = regDurationActions(quickDepCliDur, "quick_departure_preclimate_duration");
       if (trunk) {
         var trunkClosed = trunk.s && trunk.s.state === "closed";
         if (trunkClosed) {
@@ -4122,6 +4194,24 @@
           "disable_departure_schedule",
           t.disableDeparturePlan
         );
+        regAction(
+          "quick_apply_departure_schedule",
+          "button",
+          "press",
+          { entity_id: applyDepBtn.id },
+          true,
+          "quick_apply_departure_schedule",
+          haHasActiveDep ? t.applyDeparture : t.disableOnCar
+        );
+        regAction(
+          "quick_disable_departure_schedule",
+          "lepas",
+          "disable_departure_schedule",
+          this._currentEntryId ? { entry_id: this._currentEntryId } : {},
+          true,
+          "quick_disable_departure_schedule",
+          t.disableDeparturePlan
+        );
       }
 
       var regSwitchToggle = function (actionId, ent) {
@@ -4175,6 +4265,7 @@
       var allowedExtrasSig = allowedClimateExtras.join(",");
       this._renderedCliDurKey = cliDurOptsSig;
       this._renderedDepCliDurKey = depCliDurOptsSig;
+      this._renderedQuickDepCliDurKey = quickDepCliDurOptsSig;
       var structKey = [
         lang,
         cfg.layout,
@@ -4183,6 +4274,7 @@
         allowedExtrasSig,
         cliDurOptsSig,
         depCliDurOptsSig,
+        quickDepCliDurOptsSig,
         chargeWindowModeOptsSig,
         entityIdsSig,
       ].join("#");
@@ -4228,6 +4320,7 @@
           cmdResult: cmdResult,
           cliDur: cliDur,
           depCliDur: depCliDur,
+          quickDepCliDur: quickDepCliDur,
           setTempL: setTempL,
           setTempR: setTempR,
           airPurif: airPurif,
@@ -4343,6 +4436,7 @@
         autoUpdatesSw: autoUpdatesSw,
         cliDur: cliDur,
         depCliDur: depCliDur,
+        quickDepCliDur: quickDepCliDur,
         setTempL: setTempL,
         setTempR: setTempR,
         airPurif: airPurif,
@@ -4761,8 +4855,48 @@
           "</div>";
       }
 
-      var schedChgHtml = (ctx.schedSwitch || ctx.schedWindow || ctx.chargeWindowMode || ctx.homePowerAuto || ctx.homePower || ctx.chgStartTime || ctx.chgDur || ctx.chgDays || ctx.applySchedBtn) ? (
-        '<div class="surface" data-bind="schedChgSurface" data-schedule-panel="charge">' +
+      var hasSchedChg = Boolean(
+        ctx.schedSwitch || ctx.schedWindow || ctx.chargeWindowMode ||
+        ctx.homePowerAuto || ctx.homePower || ctx.chgStartTime ||
+        ctx.chgDur || ctx.chgDays || ctx.applySchedBtn
+      );
+      var hasWeekDays = ctx.weekDays.some(function (w) { return Boolean(w.sw || w.tm); });
+      var sortedClimateExtras = (ctx.allowedClimateExtras && ctx.allowedClimateExtras.length)
+        ? ctx.allowedClimateExtras.slice().sort(function (a, b) {
+            return ALLOWED_CLIMATE_EXTRAS.indexOf(a) - ALLOWED_CLIMATE_EXTRAS.indexOf(b);
+          })
+        : [];
+      var hasDepSection = Boolean(
+        ctx.nextDep || hasWeekDays || ctx.depCliMode ||
+        ctx.applyDepBtn || ctx.schedDep || ctx.depCliDur ||
+        (ctx.allowedClimateExtras && ctx.allowedClimateExtras.length) ||
+        ctx.batteryHeat || ctx.batteryHeatTime || ctx.syncBatteryHeat
+      );
+      var hasQuickDepSection = Boolean(ctx.quickDep || ctx.quickDepTime || ctx.quickDepCliDur);
+      var presentScheduleTabs = [];
+      if (hasSchedChg) presentScheduleTabs.push("charge");
+      if (hasDepSection) presentScheduleTabs.push("departure");
+      if (hasQuickDepSection) presentScheduleTabs.push("quick");
+      var schedulePanelCount = presentScheduleTabs.length;
+      var hasScheduleSwitcher = schedulePanelCount >= 2;
+      var initialSchedTab = presentScheduleTabs.indexOf(this._scheduleTab) >= 0
+        ? this._scheduleTab
+        : (presentScheduleTabs[0] || "charge");
+      var schedPanelCls = function (name) {
+        return "surface" + (hasScheduleSwitcher && name !== initialSchedTab ? " is-schedule-hidden" : "");
+      };
+      var schedPanelAttrs = function (name) {
+        var attrs = 'data-schedule-panel="' + name + '"';
+        if (!hasScheduleSwitcher) return attrs;
+        var isHid = name !== initialSchedTab;
+        return attrs +
+          ' role="tabpanel" aria-labelledby="lp-sched-tab-' + name + '"' +
+          ' aria-hidden="' + (isHid ? "true" : "false") + '"' +
+          (isHid ? " inert" : "");
+      };
+
+      var schedChgHtml = hasSchedChg ? (
+        '<div class="' + schedPanelCls("charge") + '" data-bind="schedChgSurface" ' + schedPanelAttrs("charge") + ">" +
           '<div class="sec-hdr"><span class="sec-hdr-title">' + svgIcon("calendar", "sec-ico") + "<span>" + self._h(t.scheduledCharging) + '</span></span><span class="badge hidden" data-bind="schedSyncBadge"></span></div>' +
           (ctx.schedSwitch ? '<button type="button" class="ctrl-btn" data-action-id="scheduled_charging_toggle" data-confirm-key="scheduled_charging_toggle" data-bind="schedToggleBtn"></button>' : "") +
           chargeModeSwitchHtml +
@@ -4792,7 +4926,6 @@
         }).join("");
       }
 
-      var hasWeekDays = ctx.weekDays.some(function (w) { return Boolean(w.sw || w.tm); });
       var dayEditorHtml = ctx.weekDays.map(function (wd) {
         if (!wd.sw && !wd.tm) return "";
         return (
@@ -4815,13 +4948,9 @@
         ? '<button type="button" class="ctrl-btn is-primary" data-action-id="apply_departure_schedule" data-confirm-key="apply_departure_schedule" data-bind="applyDepBtn"></button>'
         : "";
 
-      var sortedClimateExtras = (ctx.allowedClimateExtras && ctx.allowedClimateExtras.length)
-        ? ctx.allowedClimateExtras.slice().sort(function (a, b) {
-            return ALLOWED_CLIMATE_EXTRAS.indexOf(a) - ALLOWED_CLIMATE_EXTRAS.indexOf(b);
-          })
-        : [];
-      var depExtrasHtml = sortedClimateExtras.length ? (
-        '<div class="dep-subbox" data-bind="depExtrasBox">' +
+      var buildClimateExtrasHtml = function (boxBind, scope, uidPrefix) {
+        if (!sortedClimateExtras.length) return "";
+        return '<div class="dep-subbox" data-bind="' + boxBind + '">' +
           '<div class="sec-hdr"><span>' + self._h(t.depClimateExtras) + "</span></div>" +
           '<div class="climate-extras-grid" role="group" aria-label="' + self._h(t.depClimateExtras) + '">' +
             sortedClimateExtras.map(function (extraKey) {
@@ -4829,13 +4958,15 @@
               var extraLbl = (t.climateExtraLabels && t.climateExtraLabels[extraKey])
                 ? t.climateExtraLabels[extraKey]
                 : (I18N.en.climateExtraLabels[extraKey] || extraKey);
-              return '<button type="button" class="chip-btn climate-extra-chip" data-climate-extra="' + self._h(extraKey) + '" data-uid="cliextra:' + self._h(extraKey) + '" aria-pressed="false">' +
+              return '<button type="button" class="chip-btn climate-extra-chip" data-climate-extra="' + self._h(extraKey) + '" data-climate-extra-scope="' + scope + '" data-uid="' + uidPrefix + self._h(extraKey) + '" aria-pressed="false">' +
                 svgIcon(meta ? meta.icon : "fan", "btn-ico") +
                 "<span>" + self._h(extraLbl) + "</span></button>";
             }).join("") +
           "</div>" +
-        "</div>"
-      ) : "";
+        "</div>";
+      };
+      var depExtrasHtml = buildClimateExtrasHtml("depExtrasBox", "weekly", "cliextra:");
+      var quickDepExtrasHtml = buildClimateExtrasHtml("quickDepExtrasBox", "quick", "quickcliextra:");
 
       var batteryHeatHtml = (ctx.batteryHeat || ctx.batteryHeatTime || ctx.syncBatteryHeat) ? (
         '<div class="dep-subbox" data-bind="batteryHeatBox">' +
@@ -4858,15 +4989,8 @@
         "</div>"
       ) : "";
 
-      var hasDepSection = Boolean(
-        ctx.nextDep || ctx.quickDep || hasWeekDays ||
-        ctx.applyDepBtn || ctx.schedDep || ctx.depCliDur ||
-        (ctx.allowedClimateExtras && ctx.allowedClimateExtras.length) ||
-        ctx.batteryHeat || ctx.batteryHeatTime || ctx.syncBatteryHeat
-      );
-
       var depHtml = hasDepSection ? (
-        '<div class="surface" data-bind="depSurface" data-schedule-panel="departure">' +
+        '<div class="' + schedPanelCls("departure") + '" data-bind="depSurface" ' + schedPanelAttrs("departure") + ">" +
           '<div class="sec-hdr">' +
             '<span class="sec-hdr-title">' + svgIcon("calendar", "sec-ico") + "<span>" + self._h(t.departures) + "</span></span>" +
             '<span class="dep-hdr-badges">' +
@@ -4874,12 +4998,6 @@
             "</span>" +
           "</div>" +
           depSummaryHtml +
-          ((ctx.quickDep || ctx.quickDepTime)
-            ? '<div class="btn-row">' +
-                (ctx.quickDep ? '<button type="button" class="ctrl-btn" style="flex:1" data-action-id="quick_departure_toggle" data-confirm-key="quick_departure_toggle" data-bind="quickDepBtn"></button>' : "") +
-                (ctx.quickDepTime ? '<input type="time" inputmode="none" class="ctrl-input num" data-entity-input="' + self._h(ctx.quickDepTime.id) + '" data-uid="input:' + self._h(ctx.quickDepTime.id) + '">' : "") +
-              "</div>"
-            : "") +
           (ctx.depCliMode ? '<div class="field-row"><label class="field-lbl">' + self._h(t.depClimateMode) + '</label><select class="ctrl-select" data-entity-input="' + self._h(ctx.depCliMode.id) + '" data-uid="input:' + self._h(ctx.depCliMode.id) + '">' + depModeOptsHtml + "</select></div>" : "") +
           depDurHtml +
           (hasWeekDays
@@ -4894,15 +5012,61 @@
         "</div>"
       ) : "";
 
-      var scheduleSwitcherHtml = (schedChgHtml && depHtml) ? (
-        '<div class="seg-switch schedule-switcher" role="group">' +
-          '<button type="button" class="seg-btn" data-schedule-tab="charge" data-uid="schedtab:charge" aria-pressed="true">' + svgIcon("clock", "btn-ico") + "<span>" + self._h(t.scheduledCharging) + "</span></button>" +
-          '<button type="button" class="seg-btn" data-schedule-tab="departure" data-uid="schedtab:departure" aria-pressed="false">' + svgIcon("calendar", "btn-ico") + "<span>" + self._h(t.departures) + "</span></button>" +
+      var quickDepSummaryHtml = (ctx.nextDep || ctx.schedDep || ctx.depCliMode) ? (
+        '<div class="dep-summary">' +
+          (ctx.nextDep ? '<div class="dep-summary-row" role="button" tabindex="0" data-e="' + self._h(ctx.nextDep.id) + '"><span class="meta-inline">' + svgIcon("clock", "meta-ico") + "<span>" + self._h(t.nextDeparture) + '</span></span><span class="info-val num" data-bind="quickNextDepText"></span></div>' : "") +
+          (ctx.schedDep ? '<div class="dep-summary-row" role="button" tabindex="0" data-e="' + self._h(ctx.schedDep.id) + '"><span class="meta-inline">' + svgIcon("calendar", "meta-ico") + "<span>" + self._h(t.onCar) + '</span></span><span class="info-val num" data-bind="quickSchedDepText"></span></div>' : "") +
+          (ctx.depCliMode ? '<div class="dep-summary-row" role="button" tabindex="0" data-e="' + self._h(ctx.depCliMode.id) + '"><span class="meta-inline">' + svgIcon("fan", "meta-ico") + "<span>" + self._h(t.depClimateMode) + '</span></span><span class="info-val" data-bind="quickDepCliModeText"></span></div>' : "") +
+        "</div>"
+      ) : "";
+      var quickDepDurHtml = ctx.quickDepCliDur ? (
+        '<div class="dep-subbox" data-bind="quickDepCliDurBox">' +
+          buildDurationChipsHtml(ctx.quickDepCliDur, t.depPreheatDuration, "quickDepCliDurText", "quick_departure_preclimate_duration") +
+        "</div>"
+      ) : "";
+      var quickDepHtml = hasQuickDepSection ? (
+        '<div class="' + schedPanelCls("quick") + '" data-bind="quickDepSurface" ' + schedPanelAttrs("quick") + ">" +
+          '<div class="sec-hdr">' +
+            '<span class="sec-hdr-title">' + svgIcon("clock", "sec-ico") + "<span>" + self._h(t.quickDeparture) + "</span></span>" +
+            '<span class="dep-hdr-badges"><span class="badge hidden num" data-bind="quickDepChargeHint"></span></span>' +
+          "</div>" +
+          '<p class="quick-dep-note">' + self._h(t.quickDepartureNote) + "</p>" +
+          quickDepSummaryHtml +
+          ((ctx.quickDep || ctx.quickDepTime)
+            ? '<div class="btn-row">' +
+                (ctx.quickDep ? '<button type="button" class="ctrl-btn" style="flex:1" data-action-id="quick_departure_toggle" data-confirm-key="quick_departure_toggle" data-bind="quickDepBtn"></button>' : "") +
+                (ctx.quickDepTime ? '<input type="time" inputmode="none" class="ctrl-input num" data-entity-input="' + self._h(ctx.quickDepTime.id) + '" data-uid="input:' + self._h(ctx.quickDepTime.id) + '">' : "") +
+              "</div>"
+            : "") +
+          (ctx.applyDepBtn
+            ? '<button type="button" class="ctrl-btn is-primary" data-action-id="quick_apply_departure_schedule" data-confirm-key="quick_apply_departure_schedule" data-bind="quickApplyDepBtn"></button>'
+            : "") +
+          quickDepDurHtml +
+          quickDepExtrasHtml +
         "</div>"
       ) : "";
 
-      var scheduleStackHtml = (schedChgHtml || depHtml)
-        ? '<div class="schedule-panels-stack">' + schedChgHtml + depHtml + "</div>"
+      var schedTabMeta = {
+        charge: { icon: "bolt", label: t.scheduledCharging },
+        departure: { icon: "calendar", label: t.departures },
+        quick: { icon: "clock", label: t.quickDeparture },
+      };
+      var scheduleSwitcherHtml = hasScheduleSwitcher ? (
+        '<div class="seg-switch schedule-switcher' + (schedulePanelCount === 3 ? " has-3-tabs" : "") + '" role="tablist" aria-label="' + self._h(t.scheduleTabsAriaLabel) + '">' +
+          presentScheduleTabs.map(function (tab) {
+            var meta = schedTabMeta[tab];
+            var isSel = tab === initialSchedTab;
+            return '<button type="button" class="seg-btn schedule-tab-btn' + (isSel ? " is-active" : "") + '" role="tab" id="lp-sched-tab-' + tab + '" data-schedule-tab="' + tab + '" data-uid="schedtab:' + tab + '" aria-selected="' + (isSel ? "true" : "false") + '"' + (isSel ? "" : ' tabindex="-1"') + ">" +
+              svgIcon(meta.icon, "btn-ico") +
+              "<span>" + self._h(meta.label) + "</span>" +
+              (tab === "quick" ? '<span class="sched-tab-dot hidden" data-bind="quickTabDot" aria-hidden="true"></span>' : "") +
+            "</button>";
+          }).join("") +
+        "</div>"
+      ) : "";
+
+      var scheduleStackHtml = (schedChgHtml || depHtml || quickDepHtml)
+        ? '<div class="schedule-panels-stack">' + schedChgHtml + depHtml + quickDepHtml + "</div>"
         : "";
       var chargingHtml = '<section class="panel" data-panel="charging">' + liveChgHtml + scheduleSwitcherHtml + scheduleStackHtml + "</section>";
 
@@ -5169,16 +5333,17 @@
     _syncScheduleTabUi(root) {
       if (!root) return;
       var panels = root.querySelectorAll("[data-schedule-panel]");
-      var activeSched = this._scheduleTab === "departure" ? "departure" : "charge";
-      var hasCharge = false;
-      var hasDeparture = false;
+      var present = [];
       for (var pi = 0; pi < panels.length; pi += 1) {
         var pName = panels[pi].getAttribute("data-schedule-panel");
-        if (pName === "charge") hasCharge = true;
-        else if (pName === "departure") hasDeparture = true;
+        if (pName === "charge" || pName === "departure" || pName === "quick") {
+          present.push(pName);
+        }
       }
-      var hasBoth = hasCharge && hasDeparture;
-      if (!hasBoth) {
+      var activeSched = present.indexOf(this._scheduleTab) >= 0
+        ? this._scheduleTab
+        : (present[0] || "charge");
+      if (panels.length < 2) {
         for (var ui = 0; ui < panels.length; ui += 1) {
           panels[ui].classList.remove("is-schedule-hidden");
           panels[ui].removeAttribute("inert");
@@ -5203,7 +5368,12 @@
         var bName = btns[ti].getAttribute("data-schedule-tab");
         var isSel = bName === activeSched;
         btns[ti].classList.toggle("is-active", isSel);
-        btns[ti].setAttribute("aria-pressed", isSel ? "true" : "false");
+        btns[ti].setAttribute("aria-selected", isSel ? "true" : "false");
+        if (isSel) {
+          btns[ti].removeAttribute("tabindex");
+        } else {
+          btns[ti].setAttribute("tabindex", "-1");
+        }
       }
     }
 
@@ -6114,11 +6284,12 @@
       syncInputVal(vm.depCliMode, false);
       syncInputVal(vm.homePower, false);
       bindDurationChips(vm.depCliDur, "depCliDurText", "departure_preclimate_duration", false);
+      bindDurationChips(vm.quickDepCliDur, "quickDepCliDurText", "quick_departure_preclimate_duration", false);
 
       var chgDurEl = root.querySelector('[data-bind="chgDurText"]');
       if (chgDurEl && vm.chgDur) chgDurEl.textContent = this._dead(vm.chgDur.s) ? "—" : this._disp(vm.chgDur.s);
 
-      // Departures
+      // Departures & Quick Departure
       var carActive = Boolean(vm.carActive);
       var haHasActiveDep = Boolean(vm.haHasActiveDep);
       var sdRawAttrs = (vm.schedDep && vm.schedDep.s && !this._dead(vm.schedDep.s) && vm.schedDep.s.attributes)
@@ -6127,25 +6298,40 @@
       var hasPending = typeof sdRawAttrs.has_pending_changes === "boolean" ? sdRawAttrs.has_pending_changes : null;
       var isSynced = typeof sdRawAttrs.synced_with_ha === "boolean" ? sdRawAttrs.synced_with_ha : null;
 
+      var nextDepVal = vm.nextDep ? (this._dead(vm.nextDep.s) ? "—" : vm.nextDep.s.state) : null;
       var nextDepEl = root.querySelector('[data-bind="nextDepText"]');
-      if (nextDepEl && vm.nextDep) {
-        nextDepEl.textContent = this._dead(vm.nextDep.s) ? "—" : vm.nextDep.s.state;
-      }
-      var depHintEl = root.querySelector('[data-bind="depChargeHint"]');
-      if (depHintEl) {
-        var pStart = vm.nextDep && vm.nextDep.s && vm.nextDep.s.attributes && vm.nextDep.s.attributes.planned_charge_start;
+      if (nextDepEl && vm.nextDep) nextDepEl.textContent = nextDepVal;
+      var quickNextDepEl = root.querySelector('[data-bind="quickNextDepText"]');
+      if (quickNextDepEl && vm.nextDep) quickNextDepEl.textContent = nextDepVal;
+
+      var pStart = vm.nextDep && vm.nextDep.s && vm.nextDep.s.attributes && vm.nextDep.s.attributes.planned_charge_start;
+      var syncDepHintEl = function (el) {
+        if (!el) return;
         if (pStart) {
-          depHintEl.classList.remove("hidden");
-          depHintEl.textContent = t.chargeStartHint + ": " + pStart;
+          el.classList.remove("hidden");
+          el.textContent = t.chargeStartHint + ": " + pStart;
         } else {
-          depHintEl.classList.add("hidden");
+          el.classList.add("hidden");
         }
+      };
+      syncDepHintEl(root.querySelector('[data-bind="depChargeHint"]'));
+      syncDepHintEl(root.querySelector('[data-bind="quickDepChargeHint"]'));
+
+      var quickDepCliModeEl = root.querySelector('[data-bind="quickDepCliModeText"]');
+      if (quickDepCliModeEl && vm.depCliMode) {
+        quickDepCliModeEl.textContent = this._dead(vm.depCliMode.s)
+          ? "—"
+          : translateOption("departure_climate_mode", String(vm.depCliMode.s.state || ""), vm.lang);
       }
 
+      var qDepOn = Boolean(vm.quickDep && this._isOn(vm.quickDep));
+      var quickTabDotEl = root.querySelector('[data-bind="quickTabDot"]');
+      if (quickTabDotEl) {
+        quickTabDotEl.classList.toggle("hidden", !qDepOn);
+      }
       var qDepBtn = root.querySelector('[data-bind="quickDepBtn"]');
       if (qDepBtn && vm.quickDep) {
-        var qOn = this._isOn(vm.quickDep);
-        this._applyBtnState(qDepBtn, t.quickDeparture + ": " + (qOn ? t.on : t.off), "quick_departure_toggle", "quick_departure_toggle", qOn ? "is-emerald" : "", t, "clock");
+        this._applyBtnState(qDepBtn, t.quickDeparture + ": " + (qDepOn ? t.on : t.off), "quick_departure_toggle", "quick_departure_toggle", qDepOn ? "is-emerald" : "", t, "clock");
       }
       for (var wi = 0; wi < vm.weekDays.length; wi += 1) {
         var wd = vm.weekDays[wi];
@@ -6177,14 +6363,18 @@
       }
 
       // Car scheduled departure readout & adaptive Apply/Disable on car button
-      var schedDepTxt = root.querySelector('[data-bind="schedDepText"]');
-      if (schedDepTxt && vm.schedDep) {
-        schedDepTxt.classList.remove("is-emerald", "is-amber");
+      var schedDepEls = [
+        root.querySelector('[data-bind="schedDepText"]'),
+        root.querySelector('[data-bind="quickSchedDepText"]'),
+      ].filter(Boolean);
+      if (schedDepEls.length && vm.schedDep) {
+        var sdTxt = "";
+        var sdCls = "";
         if (this._dead(vm.schedDep.s)) {
-          schedDepTxt.textContent = "—";
+          sdTxt = "—";
         } else if (carActive && hasPending === false && isSynced === true) {
-          schedDepTxt.classList.add("is-emerald");
-          schedDepTxt.textContent = t.syncedDep;
+          sdCls = "is-emerald";
+          sdTxt = t.syncedDep;
         } else if (hasPending === true || isSynced === false) {
           var rawCarTime = sdRawAttrs.orario
             ? String(sdRawAttrs.orario).trim()
@@ -6195,56 +6385,68 @@
             ? formatCarNextDeparture(rawCarTime, sdRawAttrs.giorni, new Date(), t)
             : t.departureActive;
           var carStatusVal = carActive ? carNextStr : t.carOff;
-          schedDepTxt.classList.add("is-amber");
-          schedDepTxt.textContent = t.toApplyCarPrefix + " (" + t.carWord + ": " + carStatusVal + ")";
+          sdCls = "is-amber";
+          sdTxt = t.toApplyCarPrefix + " (" + t.carWord + ": " + carStatusVal + ")";
         } else if (hasPending === null && carActive) {
           var rawOrario = sdRawAttrs.orario
             ? String(sdRawAttrs.orario)
             : (typeof vm.schedDep.s.state === "string" && /^\d{1,2}:\d{2}$/.test(vm.schedDep.s.state.trim())
               ? vm.schedDep.s.state.trim()
               : "");
-          schedDepTxt.textContent = rawOrario
+          sdTxt = rawOrario
             ? formatCarNextDeparture(rawOrario, sdRawAttrs.giorni, new Date(), t)
             : (sdRawAttrs.riepilogo ? String(sdRawAttrs.riepilogo) : String(vm.schedDep.s.state));
         } else {
-          schedDepTxt.textContent = t.depDisabled;
+          sdTxt = t.depDisabled;
+        }
+        for (var sdi = 0; sdi < schedDepEls.length; sdi += 1) {
+          schedDepEls[sdi].classList.remove("is-emerald", "is-amber");
+          if (sdCls) schedDepEls[sdi].classList.add(sdCls);
+          schedDepEls[sdi].textContent = sdTxt;
         }
       }
       var applyDepBtnEl = root.querySelector('[data-bind="applyDepBtn"]');
-      if (applyDepBtnEl && vm.applyDepBtn) {
-        var showDepBtn = function (label, actionId, variant, iconName) {
-          applyDepBtnEl.classList.remove("hidden");
-          applyDepBtnEl.hidden = false;
-          self._applyBtnState(applyDepBtnEl, label, actionId, actionId, variant, t, iconName);
-        };
-        if (hasPending !== null) {
-          if (!haHasActiveDep && !carActive) {
-            applyDepBtnEl.classList.add("hidden");
-            applyDepBtnEl.hidden = true;
-          } else if (hasPending || isSynced === false) {
-            if (haHasActiveDep) {
+      var quickApplyDepBtnEl = root.querySelector('[data-bind="quickApplyDepBtn"]');
+      if (vm.applyDepBtn && (applyDepBtnEl || quickApplyDepBtnEl)) {
+        var syncApplyPair = function (btnEl, isQuickBtn) {
+          if (!btnEl) return;
+          var showDepBtn = function (label, baseActionId, variant, iconName) {
+            var actId = isQuickBtn ? ("quick_" + baseActionId) : baseActionId;
+            btnEl.classList.remove("hidden");
+            btnEl.hidden = false;
+            self._applyBtnState(btnEl, label, actId, actId, variant, t, iconName);
+          };
+          if (hasPending !== null) {
+            if (!haHasActiveDep && !carActive) {
+              btnEl.classList.add("hidden");
+              btnEl.hidden = true;
+            } else if (hasPending || isSynced === false) {
+              if (haHasActiveDep) {
+                showDepBtn(t.applyDeparture, "apply_departure_schedule", "is-primary", "check");
+              } else {
+                showDepBtn(t.disableDeparturePlan, "disable_departure_schedule", "", "wake");
+              }
+            } else if (haHasActiveDep && !hasPending && isSynced === true && carActive) {
+              showDepBtn(t.disableDeparturePlan, "disable_departure_schedule", "", "wake");
+            } else if (haHasActiveDep) {
               showDepBtn(t.applyDeparture, "apply_departure_schedule", "is-primary", "check");
             } else {
               showDepBtn(t.disableDeparturePlan, "disable_departure_schedule", "", "wake");
             }
-          } else if (haHasActiveDep && !hasPending && isSynced === true && carActive) {
-            showDepBtn(t.disableDeparturePlan, "disable_departure_schedule", "", "wake");
           } else if (haHasActiveDep) {
             showDepBtn(t.applyDeparture, "apply_departure_schedule", "is-primary", "check");
+          } else if (carActive) {
+            showDepBtn(t.disableOnCar, "apply_departure_schedule", "", "wake");
           } else {
-            showDepBtn(t.disableDeparturePlan, "disable_departure_schedule", "", "wake");
+            btnEl.classList.add("hidden");
+            btnEl.hidden = true;
           }
-        } else if (haHasActiveDep) {
-          showDepBtn(t.applyDeparture, "apply_departure_schedule", "is-primary", "check");
-        } else if (carActive) {
-          showDepBtn(t.disableOnCar, "apply_departure_schedule", "", "wake");
-        } else {
-          applyDepBtnEl.classList.add("hidden");
-          applyDepBtnEl.hidden = true;
-        }
+        };
+        syncApplyPair(applyDepBtnEl, false);
+        syncApplyPair(quickApplyDepBtnEl, true);
       }
 
-      // Dynamic departure climate extras (allowlisted + optimistic reconciliation)
+      // Dynamic departure climate extras (weekly + quick, independently reconciled)
       var rawEntityExtras = (vm.nextDep && vm.nextDep.s && vm.nextDep.s.attributes)
         ? vm.nextDep.s.attributes.climate_extras
         : null;
@@ -6259,25 +6461,49 @@
           this._optimisticClimateExtras = null;
         }
       }
+
+      var rawQuickEntityExtras = (vm.nextDep && vm.nextDep.s && vm.nextDep.s.attributes)
+        ? vm.nextDep.s.attributes.quick_climate_extras
+        : null;
+      var quickEntityExtras = filterAllowedClimateExtras(rawQuickEntityExtras);
+      var quickEntityExtrasSig = quickEntityExtras.join(",");
+      var activeQuickClimateExtras = quickEntityExtras;
+      if (this._optimisticQuickClimateExtras) {
+        if ((Date.now() - this._optimisticQuickClimateExtras.ts) < OPTIMISTIC_TTL_MS &&
+            this._optimisticQuickClimateExtras.baseSig === quickEntityExtrasSig) {
+          activeQuickClimateExtras = this._optimisticQuickClimateExtras.extras;
+        } else {
+          this._optimisticQuickClimateExtras = null;
+        }
+      }
+
       if (this._optimisticTimer != null &&
           !this._optimisticChargeWindowMode &&
           !this._optimisticHomePowerAuto &&
           !this._optimisticChargeDays &&
-          !this._optimisticClimateExtras) {
+          !this._optimisticClimateExtras &&
+          !this._optimisticQuickClimateExtras) {
         this._clearOptimisticTimer();
       }
       this._currentClimateExtras = activeClimateExtras.slice();
       this._currentClimateExtrasBaseSig = entityExtrasSig;
+      this._currentQuickClimateExtras = activeQuickClimateExtras.slice();
+      this._currentQuickClimateExtrasBaseSig = quickEntityExtrasSig;
 
       var activeExtraSet = Object.create(null);
       for (var aei = 0; aei < activeClimateExtras.length; aei += 1) {
         activeExtraSet[activeClimateExtras[aei]] = true;
       }
+      var activeQuickExtraSet = Object.create(null);
+      for (var aqei = 0; aqei < activeQuickClimateExtras.length; aqei += 1) {
+        activeQuickExtraSet[activeQuickClimateExtras[aqei]] = true;
+      }
       var extraChips = root.querySelectorAll("[data-climate-extra]");
       for (var eci = 0; eci < extraChips.length; eci += 1) {
         var eKey = extraChips[eci].getAttribute("data-climate-extra");
-        var eOn = Boolean(activeExtraSet[eKey]);
-        var ePending = this._pendingKeys.has("climate_extra:" + eKey);
+        var eScope = extraChips[eci].getAttribute("data-climate-extra-scope") === "quick" ? "quick" : "weekly";
+        var eOn = eScope === "quick" ? Boolean(activeQuickExtraSet[eKey]) : Boolean(activeExtraSet[eKey]);
+        var ePending = this._pendingKeys.has("climate_extra:" + eScope + ":" + eKey);
         extraChips[eci].classList.toggle("is-active", eOn);
         extraChips[eci].classList.toggle("is-pending", ePending);
         extraChips[eci].setAttribute("aria-pressed", eOn ? "true" : "false");

@@ -291,6 +291,9 @@
       "departure_preclimate_duration": {
         "name": "Durata preriscaldamento"
       },
+      "quick_departure_preclimate_duration": {
+        "name": "Durata preriscaldamento partenza rapida"
+      },
       "charge_duration": {
         "name": "Ricarica prog. · durata"
       },
@@ -689,6 +692,10 @@
         "extras": {
           "name": "Extra clima",
           "description": "Elenco di chiavi extra clima (es. steering_wheel_heating, driver_seat_heating, windshield_defog)."
+        },
+        "scope": {
+          "name": "Ambito programma",
+          "description": "Programma di partenza da configurare (weekly o quick)."
         }
       }
     },

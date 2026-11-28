@@ -38,6 +38,9 @@ NUMBERS = [
     ("Lepas Durata preriscaldamento partenza", "partenza_preclima_durata",
      "departure_preclimate_duration",
      5, 30, 5, 15, UnitOfTime.MINUTES, "mdi:car-clock"),
+    ("Lepas Durata preriscaldamento partenza rapida", "partenza_rapida_preclima_durata",
+     "quick_departure_preclimate_duration",
+     5, 30, 5, 15, UnitOfTime.MINUTES, "mdi:car-clock"),
     # L'ORA di inizio è ora un'entità `time` (HH:MM, vedi time.py): più precisa del
     # vecchio cursore 0–23 perché l'auto accetta i minuti. Qui resta solo la DURATA.
     ("Lepas Ricarica · durata", "ricarica_durata_ore", "charge_duration_hours",
@@ -62,7 +65,11 @@ class LepasConfigNumber(LepasEntity, RestoreNumber):
         super().__init__(coord, name, suffix, entity_id_format=ENTITY_ID_FORMAT)
         self._attr = attr
         self._allowed_durations: list[int] = []
-        if attr in ("clima_duration", "departure_preclimate_duration") and hasattr(coord, "air_durations"):
+        if attr in (
+            "clima_duration",
+            "departure_preclimate_duration",
+            "quick_departure_preclimate_duration",
+        ) and hasattr(coord, "air_durations"):
             raw_allowed = coord.air_durations() or ()
             allowed = sorted(
                 {
@@ -91,7 +98,7 @@ class LepasConfigNumber(LepasEntity, RestoreNumber):
     def _snap_value(self, value: float) -> float:
         coord_val = (
             getattr(self.coordinator, self._attr, None)
-            if self._attr in _SYNCED_CLIMATE_DURATION_ATTRS
+            if self._attr in (*_SYNCED_CLIMATE_DURATION_ATTRS, "quick_departure_preclimate_duration")
             else None
         )
         if isinstance(coord_val, (int, float)) and not isinstance(coord_val, bool) and math.isfinite(float(coord_val)):
@@ -176,7 +183,12 @@ class LepasConfigNumber(LepasEntity, RestoreNumber):
             self._push()
         if (
             (restored or synced_from_twin)
-            and self._attr in ("charge_duration_hours", "home_charge_power", *_SYNCED_CLIMATE_DURATION_ATTRS)
+            and self._attr in (
+                "charge_duration_hours",
+                "home_charge_power",
+                *_SYNCED_CLIMATE_DURATION_ATTRS,
+                "quick_departure_preclimate_duration",
+            )
             and hasattr(self.coordinator, "notify_schedule_changed")
         ):
             self.coordinator.notify_schedule_changed(sync_charge=False)
@@ -207,7 +219,12 @@ class LepasConfigNumber(LepasEntity, RestoreNumber):
         self._value = self._snap_value(value)
         self._push(sync_twin=True)
         if (
-            self._attr in ("charge_duration_hours", "home_charge_power", *_SYNCED_CLIMATE_DURATION_ATTRS)
+            self._attr in (
+                "charge_duration_hours",
+                "home_charge_power",
+                *_SYNCED_CLIMATE_DURATION_ATTRS,
+                "quick_departure_preclimate_duration",
+            )
             and hasattr(self.coordinator, "notify_schedule_changed")
         ):
             self.coordinator.notify_schedule_changed(

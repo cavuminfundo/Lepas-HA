@@ -39,7 +39,7 @@ ATTESO = {
     "button": 17,
     "switch": 31,
     "cover": 3,
-    "number": 4,
+    "number": 5,
     "climate": 1,
     "lock": 1,
     "device_tracker": 1,
@@ -84,7 +84,8 @@ ATTESO = {
 # 2026-11-21: +1 entità durata preriscaldamento partenza (`number.lepas_departure_preclimate_duration`) -> 148.
 # 2026-11-26 (Fase 2 Smart Charging): +3 entità (`select.lepas_charge_window_mode`,
 # `switch.lepas_home_charge_power_auto`, `number.lepas_home_charge_power`) -> 151.
-TOTALE_ATTESO = 151
+# 2026-11-28: +1 entità durata preriscaldamento partenza rapida (`number.lepas_quick_departure_preclimate_duration`) -> 152.
+TOTALE_ATTESO = 152
 
 
 def test_totale_dichiarato_coerente():

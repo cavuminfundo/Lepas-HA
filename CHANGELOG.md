@@ -16,6 +16,20 @@ dell'integrazione: aggiorna da **HACS → Lepas Connect → Aggiorna**.
 
 ## [Non rilasciato]
 
+## v1.35.0 — 2026-11-28
+
+### 🇬🇧 English
+
+- **Dedicated Quick Departure Tab & Independent Quick Pre-Climate (`lepas-card.js`, `number.py`, `coordinator.py`, `sensor.py`, `scheduler.py`)**:
+  - **3-Tab Schedule Switcher (`lepas-card.js`)**: Separated **Quick departure** out of **Scheduled departures** into its own 3rd schedule tab (`Scheduled charging` | `Scheduled departures` | `Quick departure`) with full multi-line wrapped labels on mobile, WAI-ARIA `tablist`/`tab`/`tabpanel` + keyboard arrow navigation, WCAG 1.4.1 active border indicator, emerald active dot (`quickTabDot`), read-only shared `Departure climate` status, and non-colliding `quickApplyDepBtn` controls.
+  - **Independent Quick Pre-Heat Duration & Climate Extras (`number.py`, `coordinator.py`, `sensor.py`, `scheduler.py`, `__init__.py`, `services.yaml`)**: Added `number.lepas_quick_departure_preclimate_duration` (kept strictly independent from manual/weekly `AB-LEP-018` duration sync) and `quick_climate_extras` persisted on `sensor.lepas_next_departure` (configurable via `lepas.set_departure_climate_extras` with optional `scope: "weekly" | "quick"`), while preserving automatic fallback to the weekly schedule after quick departure expires. Bumped card assets to `?v=1.35.0`.
+
+### 🇮🇹 Italiano
+
+- **Tab Dedicata Partenza Rapida & Pre-Clima Rapido Indipendente (`lepas-card.js`, `number.py`, `coordinator.py`, `sensor.py`, `scheduler.py`)**:
+  - **Switcher a 3 Tab (`lepas-card.js`)**: Spostata **Partenza rapida** fuori da **Partenze programmate** in una 3ª tab dedicata (`Ricarica programmata` | `Partenze programmate` | `Partenza rapida`) con etichette complete che vanno a capo pulite su mobile, navigazione WAI-ARIA `tablist`/`tab`/`tabpanel` da tastiera, indicatore attivo con bordo WCAG 1.4.1, pallino verde attivo (`quickTabDot`), stato condiviso in sola lettura di `Clima partenza` e controlli `quickApplyDepBtn` dedicati senza collisioni.
+  - **Durata Preriscaldamento ed Extra Clima Rapidi Indipendenti (`number.py`, `coordinator.py`, `sensor.py`, `scheduler.py`, `__init__.py`, `services.yaml`)**: Aggiunta l'entità `number.lepas_quick_departure_preclimate_duration` (indipendente dalla sincronizzazione manuale/settimanale `AB-LEP-018`) e gli extra clima `quick_climate_extras` persistiti su `sensor.lepas_next_departure` (configurabili via `lepas.set_departure_climate_extras` con parametro opzionale `scope: "weekly" | "quick"`), mantenendo invariato il fallback automatico al calendario settimanale dopo la partenza rapida. Aggiornati gli asset della card a `?v=1.35.0`.
+
 ## v1.34.4 — 2026-11-28
 
 ### 🇬🇧 English

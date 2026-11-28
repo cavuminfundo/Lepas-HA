@@ -566,6 +566,7 @@ class LepasCoordinator(DataUpdateCoordinator):
         # Programmatore partenze e ricarica intelligente (stato in-memory, popolato da UI/servizi).
         self.clima_duration: int = 15
         self.departure_preclimate_duration: int = 15
+        self.quick_departure_preclimate_duration: int = 15
         self._sched_opt_seq: int = 0
         self._scheduled_opt: dict[str, int] = {}
         self.charge_duration_hours: int = 6
@@ -600,6 +601,7 @@ class LepasCoordinator(DataUpdateCoordinator):
         self.battery_heat_minutes: int = 420
         self.sync_battery_heat_to_departure: bool = False
         self.departure_climate_extras: list[str] = []
+        self.quick_departure_climate_extras: list[str] = []
         self._quick_native_until: datetime | None = None
         self._quick_applied_native: bool = False
         self._last_synced_native_dep_sig: tuple | None = None
@@ -1281,6 +1283,7 @@ class LepasCoordinator(DataUpdateCoordinator):
             self.quick_departure_enabled,
             self.quick_departure_minutes,
             self.departure_preclimate_duration,
+            quick_clima_duration_min=self.quick_departure_preclimate_duration,
         )
 
     def effective_charge_days(self, target_days=None) -> list[int]:
@@ -1408,13 +1411,27 @@ class LepasCoordinator(DataUpdateCoordinator):
         """Chiavi extra clima consentite dalle capability del veicolo."""
         return [k for k in DEPARTURE_CLIMATE_EXTRAS_COMMANDS if self._extra_feature_allowed(k)]
 
-    async def async_set_departure_climate_extras(self, extras: Sequence[str]) -> list[str]:
+    async def async_set_departure_climate_extras(
+        self,
+        extras: Sequence[str],
+        *,
+        scope: str = "weekly",
+    ) -> list[str]:
         """Valida, normalizza e salva gli extra clima da inviare al pre-clima di partenza."""
+        if not isinstance(scope, str) or scope not in ("weekly", "quick"):
+            raise ValueError(f"Invalid climate extras scope: {scope!r}")
         if self._timers.closing:
-            return list(self.departure_climate_extras)
+            return list(
+                self.quick_departure_climate_extras
+                if scope == "quick"
+                else self.departure_climate_extras
+            )
         normalized = normalize_climate_extras(extras)
         filtered = [k for k in normalized if self._extra_feature_allowed(k)]
-        self.departure_climate_extras = filtered
+        if scope == "quick":
+            self.quick_departure_climate_extras = filtered
+        else:
+            self.departure_climate_extras = filtered
         self.async_update_listeners()
         return list(filtered)
 
@@ -1579,7 +1596,7 @@ class LepasCoordinator(DataUpdateCoordinator):
         hold_min = (until.hour * 60 + until.minute) % 1440
         if self._quick_signature_part(self._applied_schedule_sig) != [True, hold_min]:
             return None
-        dur = max(0, int(self.departure_preclimate_duration or 0))
+        dur = max(0, int(self.quick_departure_preclimate_duration or 0))
         return DepartureOccurrence(
             source="quick",
             weekday=until.isoweekday(),
@@ -1983,6 +2000,7 @@ class LepasCoordinator(DataUpdateCoordinator):
             quick_enabled=bool(self.quick_departure_enabled),
             quick_minutes=int(self.quick_departure_minutes),
             clima_duration_min=int(self.departure_preclimate_duration or 15),
+            quick_clima_duration_min=int(self.quick_departure_preclimate_duration or 15),
             soc_pct=soc_raw,
             degraded_battery=degraded,
             capacity_kwh=float(self.battery_capacity_kwh or DEFAULT_BATTERY_CAPACITY_KWH),
@@ -2404,7 +2422,14 @@ class LepasCoordinator(DataUpdateCoordinator):
 
         lo, hi, _step = self.climate_limits()
         temp = min(hi, max(lo, float(self.climate_target_temp)))
-        dur = int(self.departure_preclimate_duration or 15)
+        dur = int(
+            (
+                self.quick_departure_preclimate_duration
+                if occ.source == "quick"
+                else self.departure_preclimate_duration
+            )
+            or 15
+        )
         self._attempted_climate_key = occ.key
         try:
             await self.async_send_command(
@@ -2420,7 +2445,12 @@ class LepasCoordinator(DataUpdateCoordinator):
                 return False
             self._fired_climate_key = occ.key
             try:
-                extras = normalize_climate_extras(self.departure_climate_extras)
+                raw_extras = (
+                    self.quick_departure_climate_extras
+                    if occ.source == "quick"
+                    else self.departure_climate_extras
+                )
+                extras = normalize_climate_extras(raw_extras)
             except ValueError:
                 extras = []
             for extra_key in extras:
@@ -2585,6 +2615,9 @@ class LepasCoordinator(DataUpdateCoordinator):
                                 bool(self.quick_departure_enabled),
                                 int(self.quick_departure_minutes),
                                 int(self.departure_preclimate_duration or 15),
+                                quick_clima_duration_min=int(
+                                    self.quick_departure_preclimate_duration or 15
+                                ),
                             )
                             if dep_occ is not None:
                                 should_sync = (

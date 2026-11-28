@@ -291,6 +291,9 @@
       "departure_preclimate_duration": {
         "name": "Voorverwarmingsduur"
       },
+      "quick_departure_preclimate_duration": {
+        "name": "Voorverwarmduur snel vertrek"
+      },
       "charge_duration": {
         "name": "Gepland laden · duur"
       },
@@ -689,6 +692,10 @@
         "extras": {
           "name": "Klimaatextra's",
           "description": "Lijst met sleutels voor klimaatextra's (bijv. steering_wheel_heating, driver_seat_heating, windshield_defog)."
+        },
+        "scope": {
+          "name": "Programmabereik",
+          "description": "Doelvertrekschema om te configureren (weekly of quick)."
         }
       }
     },

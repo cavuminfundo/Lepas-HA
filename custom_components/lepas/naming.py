@@ -77,6 +77,7 @@ ENGLISH_KEYS: dict[str, str] = {
     # --- number ---
     "durata_clima":                         "climate_duration",              # Climate duration
     "durata_preriscaldamento_partenza":     "departure_preclimate_duration", # Pre-heating duration
+    "durata_preriscaldamento_partenza_rapida": "quick_departure_preclimate_duration", # Quick departure pre-heating duration
     "ricarica_durata":                      "charge_duration",               # Charge duration
     # --- sensor ---
     # Solo su BEV confermata: nascono dopo, quando le capability sono state sondate,
@@ -202,6 +203,7 @@ CANON_ENTITY_ID: dict[tuple[str, str], str] = {
     ("number", "clima_durata"):                         "number.lepas_climate_duration",
     ("number", "home_charge_power"):                    "number.lepas_home_charge_power",
     ("number", "partenza_preclima_durata"):             "number.lepas_departure_preclimate_duration",
+    ("number", "partenza_rapida_preclima_durata"):      "number.lepas_quick_departure_preclimate_duration",
     ("number", "ricarica_durata_ore"):                  "number.lepas_charge_duration",
     ("select", "charge_days"):                          "select.lepas_charge_days",
     ("select", "charge_window_mode"):                   "select.lepas_charge_window_mode",

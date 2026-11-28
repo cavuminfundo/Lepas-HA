@@ -99,6 +99,14 @@ set_departure_climate_extras:
       example: ["steering_wheel_heating", "driver_seat_heating"]
       selector:
         object:
+    scope:
+      name: Schedule scope
+      description: Target departure schedule to configure ("weekly" or "quick").
+      required: false
+      default: weekly
+      selector:
+        select:
+          options: ["weekly", "quick"]
 
 set_battery_pack_heat:
   name: Set battery pack heat

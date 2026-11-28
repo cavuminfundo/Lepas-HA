@@ -2270,8 +2270,13 @@ test("v1.21.0 Dynamic departure climate extras: strict allowlist, XSS escaping, 
   }, "it");
 
   const card = createCard({ layout: "compact", default_tab: "charging" }, hass);
-  const chips = card.shadowRoot.querySelectorAll("[data-climate-extra]");
-  assert.equal(chips.length, 3, "Only allowlisted climate extras may render");
+  const depSurf = card.shadowRoot.querySelector('[data-bind="depSurface"]');
+  const quickSurf = card.shadowRoot.querySelector('[data-bind="quickDepSurface"]');
+  const chips = depSurf.querySelectorAll("[data-climate-extra]");
+  const quickChips = quickSurf.querySelectorAll("[data-climate-extra]");
+  assert.equal(chips.length, 3, "Only allowlisted weekly climate extras may render");
+  assert.equal(quickChips.length, 3, "Only allowlisted quick climate extras may render");
+  assert.equal(card.shadowRoot.querySelectorAll("[data-climate-extra]").length, 6);
   assert.equal(card.shadowRoot.querySelector("img[onerror]"), null);
   assert.equal(card.shadowRoot.innerHTML.includes("onerror=alert"), false);
 
@@ -2554,6 +2559,8 @@ test("v1.22.0 CONFIRM_ACTIONS helper contract, dynamic departure label, fail-clo
     "apply_charging_schedule",
     "apply_departure_schedule",
     "disable_departure_schedule",
+    "quick_apply_departure_schedule",
+    "quick_disable_departure_schedule",
     "unlock",
     "quick_unlock",
     "trunk_open",
@@ -2932,7 +2939,7 @@ test("v1.24.0 Departure status label vs Overview nextDeparture, 3-state button m
     "button.lepas_apply_departure_schedule": makeState("button.lepas_apply_departure_schedule", "unknown"),
   }, "it");
   const cardIt = createCard({ layout: "compact", default_tab: "overview" }, hassOverviewAndDep);
-  const depSummaryRows = cardIt.shadowRoot.querySelectorAll(".dep-summary .dep-summary-row");
+  const depSummaryRows = cardIt.shadowRoot.querySelectorAll('[data-bind="depSurface"] .dep-summary .dep-summary-row');
   assert.equal(depSummaryRows.length, 2);
   assert.equal(depSummaryRows[0].querySelector(".meta-inline span").textContent, "Prossima partenza");
   assert.equal(depSummaryRows[1].querySelector(".meta-inline span").textContent, "Su auto");
@@ -2949,7 +2956,7 @@ test("v1.24.0 Departure status label vs Overview nextDeparture, 3-state button m
     }),
     "button.lepas_apply_departure_schedule": makeState("button.lepas_apply_departure_schedule", "unknown"),
   }, "en"));
-  const depSummaryRowsEn = cardEn.shadowRoot.querySelectorAll(".dep-summary .dep-summary-row");
+  const depSummaryRowsEn = cardEn.shadowRoot.querySelectorAll('[data-bind="depSurface"] .dep-summary .dep-summary-row');
   assert.equal(depSummaryRowsEn[0].querySelector(".meta-inline span").textContent, "Next departure");
   assert.equal(depSummaryRowsEn[1].querySelector(".meta-inline span").textContent, "On car");
   assert.equal(cardEn.shadowRoot.querySelector('[data-bind="mOdoLbl"]').textContent, "Next departure");
@@ -3247,7 +3254,7 @@ test("v1.25.0 Departure UX Option 1: Prossima partenza + Su auto states (Sincron
     }),
   }, "it"));
 
-  const depRows = card.shadowRoot.querySelectorAll(".dep-summary .dep-summary-row");
+  const depRows = card.shadowRoot.querySelectorAll('[data-bind="depSurface"] .dep-summary .dep-summary-row');
   assert.equal(depRows.length, 2);
   assert.equal(depRows[0].querySelector(".meta-inline span").textContent, "Prossima partenza");
   assert.equal(depRows[1].querySelector(".meta-inline span").textContent, "Su auto");
@@ -3323,7 +3330,7 @@ test("v1.25.0 Departure UX Option 1: Prossima partenza + Su auto states (Sincron
       synced_with_ha: true,
     }),
   }, "en"));
-  const enRows = enCard.shadowRoot.querySelectorAll(".dep-summary .dep-summary-row");
+  const enRows = enCard.shadowRoot.querySelectorAll('[data-bind="depSurface"] .dep-summary .dep-summary-row');
   assert.equal(enRows[0].querySelector(".meta-inline span").textContent, "Next departure");
   assert.equal(enRows[1].querySelector(".meta-inline span").textContent, "On car");
   assert.equal(enCard.shadowRoot.querySelector('[data-bind="schedDepText"]').textContent, "Synced");
@@ -3335,7 +3342,7 @@ test("v1.25.0 Departure UX Option 1: Prossima partenza + Su auto states (Sincron
       synced_with_ha: false,
     }),
   }, "nl"));
-  const nlRows = nlCard.shadowRoot.querySelectorAll(".dep-summary .dep-summary-row");
+  const nlRows = nlCard.shadowRoot.querySelectorAll('[data-bind="depSurface"] .dep-summary .dep-summary-row');
   assert.equal(nlRows[0].querySelector(".meta-inline span").textContent, "Volgend vertrek");
   assert.equal(nlRows[1].querySelector(".meta-inline span").textContent, "In auto");
   assert.equal(nlCard.shadowRoot.querySelector('[data-bind="schedDepText"]').textContent, "Toepassen (nu in auto: uit)");
@@ -3601,6 +3608,9 @@ test("Horizontal 2-column Cockpit places Hero+Overview on left, 3-tab operationa
   assert.ok(!/^\s*\.quick-actions-surface\s*\{\s*display:\s*none/m.test(beforeDesktop));
   assert.ok(!/\.is-schedule-hidden\s*\{\s*display:\s*none/m.test(cssText));
   assert.ok(beforeDesktop.includes(".schedule-switcher { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }"));
+  assert.ok(beforeDesktop.includes(".schedule-switcher.has-3-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }"));
+  assert.ok(beforeDesktop.includes(".sched-tab-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--lp-emerald); flex-shrink: 0; }"));
+  assert.ok(beforeDesktop.includes(".quick-dep-note { margin: 0; font-size: 0.74rem; line-height: 1.35; color: var(--lp-text-secondary); }"));
   assert.ok(beforeDesktop.includes(".schedule-panels-stack { display: grid; grid-template-columns: minmax(0, 1fr); }"));
   assert.ok(beforeDesktop.includes(".schedule-panels-stack > [data-schedule-panel] { grid-area: 1 / 1; min-width: 0; }"));
   assert.ok(beforeDesktop.includes(".is-schedule-hidden { visibility: hidden; pointer-events: none; }"));
@@ -3632,27 +3642,52 @@ test("Horizontal 2-column Cockpit places Hero+Overview on left, 3-tab operationa
   assert.equal(cliTab.classList.contains("is-active"), true);
   assert.equal(cliPanel.classList.contains("is-active"), true);
 
-  // Localized schedule switcher toggles without DOM rebuild
+  // Localized 3-tab schedule switcher toggles without DOM rebuild and obeys WAI-ARIA tabs rules
   const itTexts = h.getTexts("it");
+  const schedTablist = root.querySelector(".schedule-switcher");
   const chgBtn = root.querySelector('[data-schedule-tab="charge"]');
   const depBtn = root.querySelector('[data-schedule-tab="departure"]');
+  const quickBtn = root.querySelector('[data-schedule-tab="quick"]');
   const chgPanel = root.querySelector('[data-bind="schedChgSurface"]');
   const depPanel = root.querySelector('[data-bind="depSurface"]');
+  const quickPanel = root.querySelector('[data-bind="quickDepSurface"]');
   const heroBefore = root.querySelector('[data-bind="heroImg"]');
-  assert.ok(chgBtn && depBtn && chgPanel && depPanel && heroBefore);
+  assert.ok(schedTablist && chgBtn && depBtn && quickBtn && chgPanel && depPanel && quickPanel && heroBefore);
+  assert.equal(schedTablist.classList.contains("has-3-tabs"), true);
+  assert.equal(schedTablist.getAttribute("role"), "tablist");
+  assert.equal(chgBtn.getAttribute("role"), "tab");
+  assert.equal(depBtn.getAttribute("role"), "tab");
+  assert.equal(quickBtn.getAttribute("role"), "tab");
+  assert.equal(chgBtn.hasAttribute("aria-controls"), false);
+  assert.equal(depBtn.hasAttribute("aria-controls"), false);
+  assert.equal(quickBtn.hasAttribute("aria-controls"), false);
   assert.ok(chgBtn.textContent.includes(itTexts.scheduledCharging));
   assert.ok(depBtn.textContent.includes(itTexts.departures));
+  assert.ok(quickBtn.textContent.includes(itTexts.quickDeparture));
   depBtn.click();
   assert.ok(root.querySelector('[data-bind="heroImg"]') === heroBefore, "Schedule tab toggle must not rebuild shadowRoot");
-  assert.equal(chgBtn.getAttribute("aria-pressed"), "false");
-  assert.equal(depBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(chgBtn.getAttribute("aria-selected"), "false");
+  assert.equal(depBtn.getAttribute("aria-selected"), "true");
+  assert.equal(quickBtn.getAttribute("aria-selected"), "false");
   assert.equal(chgPanel.classList.contains("is-schedule-hidden"), true);
   assert.equal(chgPanel.hasAttribute("inert"), true);
   assert.equal(chgPanel.getAttribute("aria-hidden"), "true");
   assert.equal(depPanel.classList.contains("is-schedule-hidden"), false);
   assert.equal(depPanel.hasAttribute("inert"), false);
   assert.equal(depPanel.getAttribute("aria-hidden"), "false");
+  assert.equal(quickPanel.classList.contains("is-schedule-hidden"), true);
+  assert.equal(quickPanel.hasAttribute("inert"), true);
+  assert.equal(quickPanel.getAttribute("aria-hidden"), "true");
+  quickBtn.click();
+  assert.equal(quickBtn.getAttribute("aria-selected"), "true");
+  assert.equal(depBtn.getAttribute("aria-selected"), "false");
+  assert.equal(quickPanel.classList.contains("is-schedule-hidden"), false);
+  assert.equal(quickPanel.hasAttribute("inert"), false);
+  assert.equal(quickPanel.getAttribute("aria-hidden"), "false");
+  assert.equal(depPanel.classList.contains("is-schedule-hidden"), true);
+  assert.equal(depPanel.hasAttribute("inert"), true);
   assert.ok(chgPanel.closest(".schedule-panels-stack") === depPanel.closest(".schedule-panels-stack"));
+  assert.ok(chgPanel.closest(".schedule-panels-stack") === quickPanel.closest(".schedule-panels-stack"));
   assert.ok(chgPanel.querySelector(".field-subhdr"), "Charge days label must use compact .field-subhdr instead of 44px .field-row");
 
   // Wake button inside sync surface is gated strictly by wakeBtn and stays exempt from car_in_use gating
@@ -3663,11 +3698,13 @@ test("Horizontal 2-column Cockpit places Hero+Overview on left, 3-tab operationa
   const noWakeCard = createCard({ layout: "cockpit" }, makeFullHass({ "button.lepas_wake_car": null }, "en"));
   assert.equal(noWakeCard.shadowRoot.querySelector(".cockpit-wake-btn"), null);
 
-  // Single-panel schedule guard
+  // Single-panel schedule guard (omits switcher, role="tabpanel", and aria-labelledby)
   const cardChargeOnly = createCard({ layout: "cockpit" }, makeFullHass({
     "sensor.lepas_next_departure": null,
     "sensor.lepas_scheduled_departure": null,
     "switch.lepas_quick_departure": null,
+    "time.lepas_quick_departure_time": null,
+    "number.lepas_quick_departure_preclimate_duration": null,
     "switch.lepas_departure_mon_enabled": null,
     "switch.lepas_departure_tue_enabled": null,
     "switch.lepas_departure_wed_enabled": null,
@@ -3682,6 +3719,7 @@ test("Horizontal 2-column Cockpit places Hero+Overview on left, 3-tab operationa
     "time.lepas_departure_fri_time": null,
     "time.lepas_departure_sat_time": null,
     "time.lepas_departure_sun_time": null,
+    "select.lepas_departure_climate_mode": null,
     "button.lepas_apply_departure_schedule": null,
     "number.lepas_departure_preclimate_duration": null,
     "switch.lepas_battery_pack_heat": null,
@@ -3692,25 +3730,36 @@ test("Horizontal 2-column Cockpit places Hero+Overview on left, 3-tab operationa
   const chargeOnlyPanel = cardChargeOnly.shadowRoot.querySelector('[data-schedule-panel="charge"]');
   assert.ok(chargeOnlyPanel);
   assert.equal(chargeOnlyPanel.classList.contains("is-schedule-hidden"), false);
+  assert.equal(chargeOnlyPanel.hasAttribute("role"), false);
+  assert.equal(chargeOnlyPanel.hasAttribute("aria-labelledby"), false);
 
-  // Compact layout preserves quick actions, overview-extras tab isolation, and 2-tab equal-height schedule switcher on mobile
+  // Compact layout preserves quick actions, overview-extras tab isolation, and 3-tab equal-height schedule switcher on mobile
   const compactCard = createCard({ layout: "compact", show_all: true, default_tab: "climate" }, makeFullHass({}, "it"));
   const cRoot = compactCard.shadowRoot;
   assert.ok(cRoot.querySelector('[data-bind="quickActionsSurface"]'));
   const cSchedSwitcher = cRoot.querySelector(".schedule-switcher");
   const cSchedStack = cRoot.querySelector(".schedule-panels-stack");
-  assert.ok(cSchedSwitcher && cSchedStack, "Mobile/compact layout must render 2-tab schedule switcher and equal-height stack");
+  assert.ok(cSchedSwitcher && cSchedStack, "Mobile/compact layout must render 3-tab schedule switcher and equal-height stack");
+  assert.equal(cSchedSwitcher.classList.contains("has-3-tabs"), true);
   const cChgPanel = cSchedStack.querySelector('[data-schedule-panel="charge"]');
   const cDepPanel = cSchedStack.querySelector('[data-schedule-panel="departure"]');
-  assert.ok(cChgPanel && cDepPanel);
+  const cQuickPanel = cSchedStack.querySelector('[data-schedule-panel="quick"]');
+  assert.ok(cChgPanel && cDepPanel && cQuickPanel);
   assert.equal(cChgPanel.classList.contains("is-schedule-hidden"), false);
   assert.equal(cDepPanel.classList.contains("is-schedule-hidden"), true);
   assert.equal(cDepPanel.hasAttribute("inert"), true);
+  assert.equal(cQuickPanel.classList.contains("is-schedule-hidden"), true);
+  assert.equal(cQuickPanel.hasAttribute("inert"), true);
   cRoot.querySelector('[data-schedule-tab="departure"]').click();
   assert.equal(cChgPanel.classList.contains("is-schedule-hidden"), true);
   assert.equal(cChgPanel.hasAttribute("inert"), true);
   assert.equal(cDepPanel.classList.contains("is-schedule-hidden"), false);
   assert.equal(cDepPanel.hasAttribute("inert"), false);
+  cRoot.querySelector('[data-schedule-tab="quick"]').click();
+  assert.equal(cDepPanel.classList.contains("is-schedule-hidden"), true);
+  assert.equal(cDepPanel.hasAttribute("inert"), true);
+  assert.equal(cQuickPanel.classList.contains("is-schedule-hidden"), false);
+  assert.equal(cQuickPanel.hasAttribute("inert"), false);
   const extras = cRoot.querySelector('[data-bind="overviewExtras"]');
   assert.ok(extras);
   assert.equal(extras.closest('[data-panel="overview"]'), null);
@@ -4907,6 +4956,9 @@ test("Cockpit left-column compact Statistics card displays charging KPIs & EV/Hy
     assert.ok(block.includes(`${sel} .panel[data-panel="charging"] [data-bind="depSurface"] { gap: 7px; padding: 10px 12px; }`));
     assert.ok(block.includes(`${sel} .panel[data-panel="charging"] [data-bind="depSurface"] .ctrl-btn { min-height: 36px; }`));
     assert.ok(block.includes(`${sel} .panel[data-panel="charging"] [data-bind="depSurface"] .ctrl-input, ${sel} .panel[data-panel="charging"] [data-bind="depSurface"] .ctrl-select { min-height: 36px; }`));
+    assert.ok(block.includes(`${sel} .panel[data-panel="charging"] [data-bind="quickDepSurface"] { gap: 7px; padding: 10px 12px; }`));
+    assert.ok(block.includes(`${sel} .panel[data-panel="charging"] [data-bind="quickDepSurface"] .ctrl-btn { min-height: 36px; }`));
+    assert.ok(block.includes(`${sel} .panel[data-panel="charging"] [data-bind="quickDepSurface"] .ctrl-input, ${sel} .panel[data-panel="charging"] [data-bind="quickDepSurface"] .ctrl-select { min-height: 36px; }`));
     assert.ok(block.includes(`${sel} .panel[data-panel="charging"] .dep-summary-row { min-height: 38px; padding: 6px 10px; }`));
     assert.ok(block.includes(`${sel} .panel[data-panel="charging"] .day-chip { min-height: 44px; padding: 3px 2px; }`));
     assert.ok(block.includes(`${sel} .panel[data-panel="charging"] .dep-subbox { padding-top: 6px; gap: 5px; }`));
@@ -6398,4 +6450,402 @@ test("Adaptive charging timeline (Option A): off, fixed, smart scheduled, smart 
   await Promise.resolve();
   assert.equal(wrap.hidden, true);
   assert.equal(wrap.classList.contains("hidden"), true);
+});
+
+test("3-tab schedule switcher, dedicated Quick Departure panel, scoped extras/duration, non-colliding quickApplyDepBtn, a11y, and cross-scope optimistic isolation", async () => {
+  const h = LepasCard._helpers;
+
+  // 1. I18N labels across it / en / nl
+  assert.equal(h.getTexts("it").scheduledCharging, "Ricarica programmata");
+  assert.equal(h.getTexts("it").departures, "Partenze programmate");
+  assert.equal(h.getTexts("it").quickDeparture, "Partenza rapida");
+  assert.equal(h.getTexts("en").scheduledCharging, "Scheduled charging");
+  assert.equal(h.getTexts("en").departures, "Scheduled departures");
+  assert.equal(h.getTexts("en").quickDeparture, "Quick departure");
+  assert.equal(h.getTexts("nl").scheduledCharging, "Gepland laden");
+  assert.equal(h.getTexts("nl").departures, "Gepland vertrek");
+  assert.equal(h.getTexts("nl").quickDeparture, "Snel vertrek");
+  for (const lang of ["it", "en", "nl"]) {
+    const d = h.getTexts(lang);
+    assert.equal(typeof d.quickDepartureNote, "string");
+    assert.ok(d.quickDepartureNote.trim().length > 10);
+    assert.equal(typeof d.scheduleTabsAriaLabel, "string");
+    assert.ok(d.scheduleTabsAriaLabel.trim().length > 5);
+  }
+
+  // 2. Full 3-panel hass fixture with independent quick_departure_preclimate_duration & quick_climate_extras
+  const makeQuickHass = (overrides = {}, lang = "it") => {
+    const hass = makeFullHass({
+      "switch.lepas_quick_departure": makeState("switch.lepas_quick_departure", "off"),
+      "time.lepas_quick_departure_time": makeState("time.lepas_quick_departure_time", "08:15:00"),
+      "number.lepas_departure_preclimate_duration": makeState("number.lepas_departure_preclimate_duration", "10", {
+        min: 5, max: 15, step: 5, allowed_durations: [5, 10, 15],
+      }),
+      "number.lepas_quick_departure_preclimate_duration": makeState("number.lepas_quick_departure_preclimate_duration", "15", {
+        min: 5, max: 15, step: 5, allowed_durations: [5, 10, 15],
+      }),
+      "button.lepas_apply_departure_schedule": makeState("button.lepas_apply_departure_schedule", "unknown"),
+      "sensor.lepas_scheduled_departure": makeState("sensor.lepas_scheduled_departure", "07:30", {
+        attiva: true,
+        orario: "07:30",
+        giorni: [1, 3, 5],
+        synced_with_ha: false,
+        has_pending_changes: true,
+      }),
+      "sensor.lepas_next_departure": makeState("sensor.lepas_next_departure", "Domani 08:15", {
+        departure_at: "2026-11-18T08:15:00+01:00",
+        planned_charge_start: "04:15",
+        allowed_climate_extras: ["driver_seat_heating", "steering_wheel_heating", "windshield_defrost"],
+        climate_extras: ["driver_seat_heating"],
+        quick_climate_extras: ["steering_wheel_heating"],
+      }),
+      ...overrides,
+    }, lang);
+    for (const ent of Object.values(hass.entities)) {
+      ent.config_entry_id = "entry_quick_1";
+    }
+    return hass;
+  };
+
+  const hassIt = makeQuickHass({}, "it");
+  const card = createCard({ layout: "compact", default_tab: "charging" }, hassIt);
+  const root = card.shadowRoot;
+  const styleText = root.querySelector("style").textContent;
+
+  // CSS WCAG 1.4.1 forced-colors border-bottom underline + wrap rules
+  assert.ok(styleText.includes('.schedule-switcher .seg-btn[aria-selected="true"]::after'));
+  assert.ok(styleText.includes("border-bottom: 2px solid var(--lp-text)"));
+  assert.ok(styleText.includes("white-space: normal; overflow-wrap: break-word"));
+
+  // 3. 3-tab WAI-ARIA tablist/tab/tabpanel & keyboard ArrowRight/ArrowLeft/Home/End
+  const tablist = root.querySelector(".schedule-switcher");
+  assert.ok(tablist);
+  assert.equal(tablist.classList.contains("has-3-tabs"), true);
+  assert.equal(tablist.getAttribute("role"), "tablist");
+  assert.equal(tablist.getAttribute("aria-label"), h.getTexts("it").scheduleTabsAriaLabel);
+
+  const tabCharge = root.querySelector('[data-schedule-tab="charge"]');
+  const tabDep = root.querySelector('[data-schedule-tab="departure"]');
+  const tabQuick = root.querySelector('[data-schedule-tab="quick"]');
+  const pCharge = root.querySelector('[data-schedule-panel="charge"]');
+  const pDep = root.querySelector('[data-schedule-panel="departure"]');
+  const pQuick = root.querySelector('[data-schedule-panel="quick"]');
+  assert.ok(tabCharge && tabDep && tabQuick && pCharge && pDep && pQuick);
+
+  for (const [tab, panel, id] of [
+    [tabCharge, pCharge, "lp-sched-tab-charge"],
+    [tabDep, pDep, "lp-sched-tab-departure"],
+    [tabQuick, pQuick, "lp-sched-tab-quick"],
+  ]) {
+    assert.equal(tab.getAttribute("role"), "tab");
+    assert.equal(tab.getAttribute("id"), id);
+    assert.equal(tab.hasAttribute("aria-controls"), false, "Tabs must NOT emit aria-controls");
+    assert.equal(panel.getAttribute("role"), "tabpanel");
+    assert.equal(panel.getAttribute("aria-labelledby"), id);
+  }
+  assert.equal(tabCharge.getAttribute("aria-selected"), "true");
+  assert.equal(tabCharge.hasAttribute("tabindex"), false);
+  assert.equal(tabDep.getAttribute("tabindex"), "-1");
+  assert.equal(tabQuick.getAttribute("tabindex"), "-1");
+
+  tabCharge.dispatchEvent(new MiniEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+  assert.equal(tabDep.getAttribute("aria-selected"), "true");
+  assert.equal(pDep.hasAttribute("inert"), false);
+  assert.equal(pDep.classList.contains("is-schedule-hidden"), false);
+  assert.equal(pCharge.hasAttribute("inert"), true);
+
+  tabDep.dispatchEvent(new MiniEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+  assert.equal(tabQuick.getAttribute("aria-selected"), "true");
+  assert.equal(pQuick.hasAttribute("inert"), false);
+  assert.equal(pQuick.getAttribute("aria-hidden"), "false");
+  assert.equal(pQuick.classList.contains("is-schedule-hidden"), false);
+  assert.equal(tabQuick.hasAttribute("tabindex"), false);
+  assert.equal(tabDep.getAttribute("tabindex"), "-1");
+
+  tabQuick.dispatchEvent(new MiniEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));
+  assert.equal(tabCharge.getAttribute("aria-selected"), "true");
+  tabCharge.dispatchEvent(new MiniEvent("keydown", { key: "End", bubbles: true, cancelable: true }));
+  assert.equal(tabQuick.getAttribute("aria-selected"), "true");
+  tabQuick.dispatchEvent(new MiniEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+  assert.equal(tabDep.getAttribute("aria-selected"), "true");
+
+  // 4. quickDepBtn & quickDepTime live inside quick panel, NOT departure panel; quickDepSurface readouts & dot
+  assert.ok(pQuick.querySelector('[data-bind="quickDepBtn"]'));
+  assert.ok(pQuick.querySelector('[data-entity-input="time.lepas_quick_departure_time"]'));
+  assert.equal(pDep.querySelector('[data-bind="quickDepBtn"]'), null);
+  assert.equal(pDep.querySelector('[data-entity-input="time.lepas_quick_departure_time"]'), null);
+  assert.equal(pQuick.querySelector(".quick-dep-note").textContent, h.getTexts("it").quickDepartureNote);
+  assert.equal(pQuick.querySelector('[data-bind="quickNextDepText"]').textContent, "Domani 08:15");
+  assert.equal(pQuick.querySelector('[data-bind="quickDepCliModeText"]').textContent, "Solo a casa");
+  assert.ok(pQuick.querySelector('[data-bind="quickDepChargeHint"]').textContent.includes("04:15"));
+  assert.ok(pQuick.querySelector('[data-bind="quickSchedDepText"]').textContent.includes("Da applicare"));
+
+  const quickTabDot = root.querySelector('[data-bind="quickTabDot"]');
+  assert.ok(quickTabDot);
+  assert.equal(quickTabDot.classList.contains("hidden"), true);
+  card.hass = makeQuickHass({ "switch.lepas_quick_departure": makeState("switch.lepas_quick_departure", "on") }, "it");
+  assert.equal(root.querySelector('[data-bind="quickTabDot"]').classList.contains("hidden"), false);
+  card.hass = makeQuickHass({ "switch.lepas_quick_departure": makeState("switch.lepas_quick_departure", "off") }, "it");
+  assert.equal(root.querySelector('[data-bind="quickTabDot"]').classList.contains("hidden"), true);
+
+  // 5. ZERO duplicate data-uid across entire Shadow DOM (F3)
+  const uidEls = Array.from(root.querySelectorAll("[data-uid]"));
+  const uids = uidEls.map((el) => el.getAttribute("data-uid"));
+  assert.ok(uids.length > 10);
+  assert.equal(new Set(uids).size, uids.length, `Duplicate data-uid found: ${uids.filter((u, i) => uids.indexOf(u) !== i).join(", ")}`);
+
+  // 6. Scoped duration & scoped climate extras service calls
+  const quickDurChip = pQuick.querySelector('[data-action-id="quick_departure_preclimate_duration"][data-value="5"]');
+  assert.ok(quickDurChip);
+  assert.equal(pQuick.querySelector('[data-bind="quickDepCliDurText"]').textContent, "15 min");
+  assert.equal(pDep.querySelector('[data-bind="depCliDurText"]').textContent, "10 min");
+  quickDurChip.click();
+  await Promise.resolve();
+  assert.deepEqual(card._hass.calls[0], {
+    domain: "number",
+    service: "set_value",
+    data: { entity_id: "number.lepas_quick_departure_preclimate_duration", value: 5 },
+  });
+
+  // Quick extra active initially on steering_wheel_heating only; weekly active on driver_seat_heating only
+  assert.equal(pQuick.querySelector('[data-climate-extra="steering_wheel_heating"]').classList.contains("is-active"), true);
+  assert.equal(pQuick.querySelector('[data-climate-extra="driver_seat_heating"]').classList.contains("is-active"), false);
+  assert.equal(pDep.querySelector('[data-climate-extra="driver_seat_heating"]').classList.contains("is-active"), true);
+  assert.equal(pDep.querySelector('[data-climate-extra="steering_wheel_heating"]').classList.contains("is-active"), false);
+
+  pQuick.querySelector('[data-climate-extra="driver_seat_heating"]').click();
+  await Promise.resolve();
+  assert.deepEqual(card._hass.calls[1], {
+    domain: "lepas",
+    service: "set_departure_climate_extras",
+    data: {
+      entry_id: "entry_quick_1",
+      extras: ["steering_wheel_heating", "driver_seat_heating"],
+      scope: "quick",
+    },
+  });
+
+  pDep.querySelector('[data-climate-extra="windshield_defrost"]').click();
+  await Promise.resolve();
+  assert.deepEqual(card._hass.calls[2], {
+    domain: "lepas",
+    service: "set_departure_climate_extras",
+    data: {
+      entry_id: "entry_quick_1",
+      extras: ["driver_seat_heating", "windshield_defrost"],
+    },
+  });
+  assert.equal(Object.prototype.hasOwnProperty.call(card._hass.calls[2].data, "scope"), false);
+
+  // 7. Non-colliding quickApplyDepBtn inside quick panel (F2) - both quick_apply & quick_disable paths
+  let resolveQuickApply;
+  const applyIsoHass = makeQuickHass({}, "it");
+  applyIsoHass.callService = (domain, service, data) => {
+    applyIsoHass.calls.push({ domain, service, data });
+    return new Promise((res) => { resolveQuickApply = res; });
+  };
+  const isoCard = createCard({ layout: "compact", default_tab: "charging" }, applyIsoHass);
+  const isoRoot = isoCard.shadowRoot;
+  const qApplyBtn = isoRoot.querySelector('[data-bind="quickApplyDepBtn"]');
+  const wApplyBtn = isoRoot.querySelector('[data-bind="applyDepBtn"]');
+  const isoDlg = isoRoot.querySelector('dialog[data-bind="confirmDialog"]');
+  assert.equal(qApplyBtn.getAttribute("data-action-id"), "quick_apply_departure_schedule");
+  assert.equal(qApplyBtn.getAttribute("data-confirm-key"), "quick_apply_departure_schedule");
+  qApplyBtn.click();
+  assert.equal(isoDlg.open, true);
+  assert.equal(isoRoot.querySelector('[data-bind="confirmDialogAction"]').textContent, "Applica su auto");
+  isoRoot.querySelector('[data-dialog-action="confirm"]').click();
+  assert.equal(applyIsoHass.calls.length, 1);
+  assert.deepEqual(applyIsoHass.calls[0], {
+    domain: "button",
+    service: "press",
+    data: { entity_id: "button.lepas_apply_departure_schedule" },
+  });
+  // While quickApplyDepBtn is in-flight, ONLY qApplyBtn is pending/disabled; weekly applyDepBtn is NOT pending
+  assert.equal(qApplyBtn.classList.contains("is-pending"), true);
+  assert.equal(wApplyBtn.classList.contains("is-pending"), false);
+  resolveQuickApply();
+  await Promise.resolve();
+  assert.equal(qApplyBtn.classList.contains("is-pending"), false);
+
+  // Synced state -> quickApplyDepBtn switches to quick_disable_departure_schedule
+  isoCard.hass = makeQuickHass({
+    "sensor.lepas_scheduled_departure": makeState("sensor.lepas_scheduled_departure", "07:30", {
+      attiva: true,
+      orario: "07:30",
+      giorni: [1, 3, 5],
+      synced_with_ha: true,
+      has_pending_changes: false,
+    }),
+  }, "it");
+  const qDisableBtn = isoRoot.querySelector('[data-bind="quickApplyDepBtn"]');
+  assert.equal(qDisableBtn.getAttribute("data-action-id"), "quick_disable_departure_schedule");
+  assert.equal(qDisableBtn.getAttribute("data-confirm-key"), "quick_disable_departure_schedule");
+  qDisableBtn.click();
+  assert.equal(isoDlg.open, true);
+  assert.equal(isoRoot.querySelector('[data-bind="confirmDialogAction"]').textContent, "Disattiva piano");
+  isoRoot.querySelector('[data-dialog-action="confirm"]').click();
+  await Promise.resolve();
+  assert.deepEqual(isoCard._hass.calls[0], {
+    domain: "lepas",
+    service: "disable_departure_schedule",
+    data: { entry_id: "entry_quick_1" },
+  });
+
+  // 8. 2-panel (charge + quick, no weekly departure) & 1-panel (quick only) guards
+  const twoPanelHass = makeQuickHass({
+    "sensor.lepas_next_departure": null,
+    "sensor.lepas_scheduled_departure": null,
+    "select.lepas_departure_climate_mode": null,
+    "button.lepas_apply_departure_schedule": null,
+    "number.lepas_departure_preclimate_duration": null,
+    "switch.lepas_battery_pack_heat": null,
+    "time.lepas_battery_pack_heat_time": null,
+    "switch.lepas_sync_battery_heat_to_departure": null,
+    "switch.lepas_departure_mon_enabled": null,
+    "switch.lepas_departure_tue_enabled": null,
+    "switch.lepas_departure_wed_enabled": null,
+    "switch.lepas_departure_thu_enabled": null,
+    "switch.lepas_departure_fri_enabled": null,
+    "switch.lepas_departure_sat_enabled": null,
+    "switch.lepas_departure_sun_enabled": null,
+    "time.lepas_departure_mon_time": null,
+    "time.lepas_departure_tue_time": null,
+    "time.lepas_departure_wed_time": null,
+    "time.lepas_departure_thu_time": null,
+    "time.lepas_departure_fri_time": null,
+    "time.lepas_departure_sat_time": null,
+    "time.lepas_departure_sun_time": null,
+  }, "en");
+  const twoPanelCard = createCard({ layout: "compact", default_tab: "charging" }, twoPanelHass);
+  const twoSwitcher = twoPanelCard.shadowRoot.querySelector(".schedule-switcher");
+  assert.ok(twoSwitcher);
+  assert.equal(twoSwitcher.classList.contains("has-3-tabs"), false, "2-panel switcher must stay 2 columns without .has-3-tabs");
+  assert.equal(twoPanelCard.shadowRoot.querySelectorAll("[data-schedule-tab]").length, 2);
+  assert.equal(twoPanelCard.shadowRoot.querySelector('[data-schedule-panel="departure"]'), null);
+  assert.ok(twoPanelCard.shadowRoot.querySelector('[data-schedule-panel="quick"]'));
+
+  const quickOnlyCard = createCard({ layout: "compact", default_tab: "charging" }, makeQuickHass({
+    "switch.lepas_scheduled_charging": null,
+    "sensor.lepas_scheduled_charging_window": null,
+    "select.lepas_charge_window_mode": null,
+    "switch.lepas_home_charge_power_auto": null,
+    "number.lepas_home_charge_power": null,
+    "time.lepas_charge_start_time": null,
+    "number.lepas_charge_duration": null,
+    "select.lepas_charge_days": null,
+    "button.lepas_apply_charging_schedule": null,
+    "sensor.lepas_next_departure": null,
+    "sensor.lepas_scheduled_departure": null,
+    "select.lepas_departure_climate_mode": null,
+    "button.lepas_apply_departure_schedule": null,
+    "number.lepas_departure_preclimate_duration": null,
+    "switch.lepas_battery_pack_heat": null,
+    "time.lepas_battery_pack_heat_time": null,
+    "switch.lepas_sync_battery_heat_to_departure": null,
+    "switch.lepas_departure_mon_enabled": null,
+    "switch.lepas_departure_tue_enabled": null,
+    "switch.lepas_departure_wed_enabled": null,
+    "switch.lepas_departure_thu_enabled": null,
+    "switch.lepas_departure_fri_enabled": null,
+    "switch.lepas_departure_sat_enabled": null,
+    "switch.lepas_departure_sun_enabled": null,
+    "time.lepas_departure_mon_time": null,
+    "time.lepas_departure_tue_time": null,
+    "time.lepas_departure_wed_time": null,
+    "time.lepas_departure_thu_time": null,
+    "time.lepas_departure_fri_time": null,
+    "time.lepas_departure_sat_time": null,
+    "time.lepas_departure_sun_time": null,
+  }, "en"));
+  assert.equal(quickOnlyCard.shadowRoot.querySelector(".schedule-switcher"), null);
+  const singleQuickPanel = quickOnlyCard.shadowRoot.querySelector('[data-schedule-panel="quick"]');
+  assert.ok(singleQuickPanel);
+  assert.equal(singleQuickPanel.hasAttribute("role"), false);
+  assert.equal(singleQuickPanel.hasAttribute("aria-labelledby"), false);
+  assert.equal(singleQuickPanel.hasAttribute("inert"), false);
+  assert.equal(singleQuickPanel.classList.contains("is-schedule-hidden"), false);
+
+  // 9. Cross-scope optimistic isolation, selective rejection rollback, 10s TTL expiry, and disconnectedCallback cleanup
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const origDateNow = Date.now;
+  let fakeNow = Date.parse("2026-11-28T12:00:00.000Z");
+  let nextTimerId = 1;
+  const scheduled = new Map();
+  Date.now = () => fakeNow;
+  globalThis.setTimeout = (fn, ms) => {
+    const id = nextTimerId++;
+    scheduled.set(id, { fn, ms });
+    return { id, unref() {}, valueOf() { return id; } };
+  };
+  globalThis.clearTimeout = (handle) => {
+    const id = (handle && typeof handle === "object" && "id" in handle) ? handle.id : handle;
+    scheduled.delete(id);
+  };
+
+  try {
+    let rejectQuick;
+    const crossHass = makeQuickHass({}, "it");
+    crossHass.callService = (domain, service, data) => {
+      crossHass.calls.push({ domain, service, data });
+      if (data && data.scope === "quick") {
+        return new Promise((_, rej) => { rejectQuick = rej; });
+      }
+      return Promise.resolve();
+    };
+    const crossCard = createCard({ layout: "compact", default_tab: "charging" }, crossHass);
+    const cRoot = crossCard.shadowRoot;
+    const cWeeklySurf = cRoot.querySelector('[data-bind="depSurface"]');
+    const cQuickSurf = cRoot.querySelector('[data-bind="quickDepSurface"]');
+
+    // Toggle weekly first -> optimistic weekly active; toggle quick -> optimistic quick active & rejects
+    cWeeklySurf.querySelector('[data-climate-extra="windshield_defrost"]').click();
+    cQuickSurf.querySelector('[data-climate-extra="windshield_defrost"]').click();
+    assert.equal(cWeeklySurf.querySelector('[data-climate-extra="windshield_defrost"]').classList.contains("is-active"), true);
+    assert.equal(cQuickSurf.querySelector('[data-climate-extra="windshield_defrost"]').classList.contains("is-active"), true);
+    assert.ok(crossCard._optimisticClimateExtras);
+    assert.ok(crossCard._optimisticQuickClimateExtras);
+
+    rejectQuick(new Error("Quick scope failed"));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Quick rollback ONLY; weekly optimistic buffer MUST remain intact!
+    assert.equal(crossCard._optimisticQuickClimateExtras, null);
+    assert.ok(crossCard._optimisticClimateExtras, "Weekly optimistic buffer must remain intact when quick rejects");
+    assert.equal(cQuickSurf.querySelector('[data-climate-extra="windshield_defrost"]').classList.contains("is-active"), false);
+    assert.equal(cWeeklySurf.querySelector('[data-climate-extra="windshield_defrost"]').classList.contains("is-active"), true);
+
+    // Re-arm quick optimistic and advance 10s TTL -> expires cleanly
+    let resolveQuickOk;
+    crossHass.callService = (domain, service, data) => {
+      crossHass.calls.push({ domain, service, data });
+      return new Promise((res) => { resolveQuickOk = res; });
+    };
+    cQuickSurf.querySelector('[data-climate-extra="windshield_defrost"]').click();
+    resolveQuickOk();
+    await Promise.resolve();
+    assert.equal(cQuickSurf.querySelector('[data-climate-extra="windshield_defrost"]').classList.contains("is-active"), true);
+    fakeNow += 10000;
+    for (const [tid, entry] of [...scheduled.entries()]) {
+      scheduled.delete(tid);
+      entry.fn();
+    }
+    assert.equal(crossCard._optimisticQuickClimateExtras, null);
+    assert.equal(cQuickSurf.querySelector('[data-climate-extra="windshield_defrost"]').classList.contains("is-active"), false);
+
+    // Arm quick optimistic again and verify disconnectedCallback clears _optimisticQuickClimateExtras
+    cQuickSurf.querySelector('[data-climate-extra="driver_seat_heating"]').click();
+    resolveQuickOk();
+    await Promise.resolve();
+    assert.ok(crossCard._optimisticQuickClimateExtras);
+    crossCard.disconnectedCallback();
+    assert.equal(crossCard._optimisticQuickClimateExtras, null);
+    assert.equal(crossCard._optimisticClimateExtras, null);
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+    Date.now = origDateNow;
+  }
 });

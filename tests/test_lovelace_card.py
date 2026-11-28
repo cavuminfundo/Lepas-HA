@@ -232,3 +232,25 @@ def test_smart_charging_window_controls_labels_and_antibodies() -> None:
         assert forbidden not in apply_block_match.group(0), (
             f"AB-LEP-016 violation: applyCarInUseState must not reference {forbidden}"
         )
+
+
+def test_quick_departure_panel_and_three_schedule_tabs() -> None:
+    """Verify dedicated Quick Departure panel bindings, duration, scoped extras, and 3-tab switcher."""
+    source = CARD_JS.read_text(encoding="utf-8")
+    for expected in (
+        '"quick_departure_preclimate_duration"',
+        '"quickDepCliDurText"',
+        'data-bind="quickDepCliDurBox"',
+        'data-bind="quickDepSurface"',
+        'data-bind="quickTabDot"',
+        'data-bind="quickApplyDepBtn"',
+        "quick_apply_departure_schedule",
+        "quick_disable_departure_schedule",
+        "quick_climate_extras",
+        "_optimisticQuickClimateExtras",
+        ".schedule-switcher.has-3-tabs",
+        '"Scheduled departures"',
+        '"Gepland vertrek"',
+        '"Partenze programmate"',
+    ):
+        assert expected in source, f"Missing {expected} in lepas-card.js"

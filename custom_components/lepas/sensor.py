@@ -1392,18 +1392,22 @@ class LepasNextDepartureSensor(LepasEntity, SensorEntity, RestoreEntity):
         last = await self.async_get_last_state()
         if last is None:
             return
-        raw_extras = last.attributes.get("climate_extras")
-        if raw_extras is None:
-            return
-        try:
-            normalized = normalize_climate_extras(raw_extras)
-        except ValueError:
-            return
         allowed_fn = getattr(self.coordinator, "allowed_departure_climate_extras", None)
-        if callable(allowed_fn):
-            allowed = set(allowed_fn())
-            normalized = [k for k in normalized if k in allowed]
-        self.coordinator.departure_climate_extras = normalized
+        allowed = set(allowed_fn()) if callable(allowed_fn) else None
+        for attr_name, coord_attr in (
+            ("climate_extras", "departure_climate_extras"),
+            ("quick_climate_extras", "quick_departure_climate_extras"),
+        ):
+            raw_extras = last.attributes.get(attr_name)
+            if raw_extras is None:
+                continue
+            try:
+                normalized = normalize_climate_extras(raw_extras)
+            except ValueError:
+                continue
+            if allowed is not None:
+                normalized = [k for k in normalized if k in allowed]
+            setattr(self.coordinator, coord_attr, normalized)
 
     def _snapshot(self):
         now = dt_util.now()
@@ -1446,6 +1450,7 @@ class LepasNextDepartureSensor(LepasEntity, SensorEntity, RestoreEntity):
         allowed_fn = getattr(self.coordinator, "allowed_departure_climate_extras", None)
         allowed_extras = list(allowed_fn()) if callable(allowed_fn) else []
         extras = list(getattr(self.coordinator, "departure_climate_extras", []) or [])
+        quick_extras = list(getattr(self.coordinator, "quick_departure_climate_extras", []) or [])
         if occ is None:
             return {
                 "departure_at": None,
@@ -1456,6 +1461,7 @@ class LepasNextDepartureSensor(LepasEntity, SensorEntity, RestoreEntity):
                 "sync_charging": sync_charging,
                 "planned_charge_start": None,
                 "climate_extras": extras,
+                "quick_climate_extras": quick_extras,
                 "allowed_climate_extras": allowed_extras,
                 "battery_heat_start": None,
             }
@@ -1494,6 +1500,7 @@ class LepasNextDepartureSensor(LepasEntity, SensorEntity, RestoreEntity):
             "sync_charging": sync_charging,
             "planned_charge_start": planned_charge,
             "climate_extras": extras,
+            "quick_climate_extras": quick_extras,
             "allowed_climate_extras": allowed_extras,
             "battery_heat_start": battery_heat_start,
         }

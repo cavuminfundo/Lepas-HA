@@ -291,6 +291,9 @@
       "departure_preclimate_duration": {
         "name": "Pre-heating duration"
       },
+      "quick_departure_preclimate_duration": {
+        "name": "Quick departure pre-heating duration"
+      },
       "charge_duration": {
         "name": "Scheduled charge · duration"
       },
@@ -689,6 +692,10 @@
         "extras": {
           "name": "Climate extras",
           "description": "List of climate extra keys (e.g. steering_wheel_heating, driver_seat_heating, windshield_defog)."
+        },
+        "scope": {
+          "name": "Schedule scope",
+          "description": "Target departure schedule to configure (weekly or quick)."
         }
       }
     },

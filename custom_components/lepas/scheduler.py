@@ -138,15 +138,22 @@ def compute_next_occurrence(
     quick_enabled: bool,
     quick_minutes: int,
     clima_duration_min: int,
+    *,
+    quick_clima_duration_min: int | None = None,
 ) -> DepartureOccurrence | None:
     """Select the earliest upcoming departure across quick and weekly schedules.
 
     Quick departure takes priority on exact timestamp ties.
     """
+    q_dur = (
+        clima_duration_min
+        if quick_clima_duration_min is None
+        else quick_clima_duration_min
+    )
     quick_occ: DepartureOccurrence | None = None
     if quick_enabled and 0 <= int(quick_minutes) < 1440:
         quick_dt = next_quick_departure_at(now, int(quick_minutes))
-        quick_occ = _build_occurrence("quick", quick_dt, clima_duration_min)
+        quick_occ = _build_occurrence("quick", quick_dt, q_dur)
 
     weekly_occ: DepartureOccurrence | None = None
     if weekly:
@@ -210,8 +217,15 @@ def select_charge_departure_occurrence(
     quick_enabled: bool,
     quick_minutes: int,
     clima_duration_min: int,
+    *,
+    quick_clima_duration_min: int | None = None,
 ) -> tuple[DepartureOccurrence | None, bool]:
     """Return ``(occurrence, quick_override_active)`` with quick taking priority over weekly."""
+    q_dur = (
+        clima_duration_min
+        if quick_clima_duration_min is None
+        else quick_clima_duration_min
+    )
     if quick_enabled and not isinstance(quick_minutes, bool):
         try:
             q_min = int(quick_minutes)
@@ -219,7 +233,7 @@ def select_charge_departure_occurrence(
             q_min = -1
         if 0 <= q_min < 1440:
             quick_dt = next_quick_departure_at(now, q_min)
-            return (_build_occurrence("quick", quick_dt, clima_duration_min), True)
+            return (_build_occurrence("quick", quick_dt, q_dur), True)
 
     weekly_occ = compute_next_occurrence(
         now, weekly, False, quick_minutes, clima_duration_min
@@ -326,6 +340,7 @@ def resolve_desired_charge_schedule(
     quick_enabled: bool,
     quick_minutes: int,
     clima_duration_min: int,
+    quick_clima_duration_min: int | None = None,
     soc_pct: float | None,
     degraded_battery: bool,
     capacity_kwh: float,
@@ -402,7 +417,12 @@ def resolve_desired_charge_schedule(
     quick_override_active = False
     if use_smart or quick_enabled:
         occ, quick_override_active = select_charge_departure_occurrence(
-            now, weekly, quick_enabled, quick_minutes, clima_duration_min
+            now,
+            weekly,
+            quick_enabled,
+            quick_minutes,
+            clima_duration_min,
+            quick_clima_duration_min=quick_clima_duration_min,
         )
         if mode == "fixed" and not quick_override_active:
             occ = None

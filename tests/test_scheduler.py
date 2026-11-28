@@ -33,6 +33,8 @@ from custom_components.lepas.scheduler import (
     compute_next_occurrence,
     parse_days_input,
     preset_for_days,
+    resolve_desired_charge_schedule,
+    select_charge_departure_occurrence,
 )
 from custom_components.lepas.timers import DEPARTURE_TICK
 
@@ -761,5 +763,155 @@ async def test_departure_preclimate_duration_decoupled_from_clima_duration(hass,
     assert sent == [
         ("clima_on", {"temperature": "21.0", "times": "10"}),
         ("sedile_guida_caldo", {"times": "10"}),
+        ("volante_caldo", None),
+    ]
+
+
+def test_quick_clima_duration_min_isolated_from_weekly(monkeypatch):
+    from custom_components.lepas import scheduler as sched_mod
+
+    tz = timezone.utc
+    # Monday 06:00 -> quick 07:00 vs weekly Mon 08:00 (quick wins), then quick 09:00 vs weekly Mon 07:00 (weekly wins)
+    now = datetime(2026, 11, 16, 6, 0, tzinfo=tz)
+    weekly = {d: (d == 1, 8 * 60) for d in range(1, 8)}
+
+    occ_quick = compute_next_occurrence(
+        now, weekly, True, 7 * 60, 20, quick_clima_duration_min=5
+    )
+    assert occ_quick is not None
+    assert occ_quick.source == "quick"
+    assert occ_quick.climate_start_at == datetime(2026, 11, 16, 6, 55, tzinfo=tz)
+
+    weekly_earlier = {d: (d == 1, 7 * 60) for d in range(1, 8)}
+    occ_weekly = compute_next_occurrence(
+        now, weekly_earlier, True, 9 * 60, 20, quick_clima_duration_min=5
+    )
+    assert occ_weekly is not None
+    assert occ_weekly.source == "weekly"
+    assert occ_weekly.climate_start_at == datetime(2026, 11, 16, 6, 40, tzinfo=tz)
+
+    # Default quick_clima_duration_min=None preserves clima_duration_min; 0 stays 0
+    occ_default = compute_next_occurrence(now, weekly, True, 7 * 60, 20)
+    assert occ_default is not None
+    assert occ_default.climate_start_at == datetime(2026, 11, 16, 6, 40, tzinfo=tz)
+    occ_zero = compute_next_occurrence(
+        now, weekly, True, 7 * 60, 20, quick_clima_duration_min=0
+    )
+    assert occ_zero is not None
+    assert occ_zero.climate_start_at == datetime(2026, 11, 16, 7, 0, tzinfo=tz)
+
+    # select_charge_departure_occurrence applies quick_clima_duration_min only to quick
+    sel_q, q_active = select_charge_departure_occurrence(
+        now, weekly, True, 9 * 60, 20, quick_clima_duration_min=5
+    )
+    assert q_active is True
+    assert sel_q is not None and sel_q.source == "quick"
+    assert sel_q.climate_start_at == datetime(2026, 11, 16, 8, 55, tzinfo=tz)
+
+    sel_w, w_active = select_charge_departure_occurrence(
+        now, weekly_earlier, False, 9 * 60, 20, quick_clima_duration_min=5
+    )
+    assert w_active is False
+    assert sel_w is not None and sel_w.source == "weekly"
+    assert sel_w.climate_start_at == datetime(2026, 11, 16, 6, 40, tzinfo=tz)
+
+    # resolve_desired_charge_schedule forwards quick_clima_duration_min to select_charge_departure_occurrence
+    calls: list[tuple[int | None, str | None, datetime | None]] = []
+    orig_select = sched_mod.select_charge_departure_occurrence
+
+    def spy_select(*args, **kwargs):
+        occ, active = orig_select(*args, **kwargs)
+        calls.append(
+            (
+                kwargs.get("quick_clima_duration_min"),
+                occ.source if occ else None,
+                occ.climate_start_at if occ else None,
+            )
+        )
+        return occ, active
+
+    monkeypatch.setattr(sched_mod, "select_charge_departure_occurrence", spy_select)
+    plan_q = resolve_desired_charge_schedule(
+        now=now,
+        mode="smart_departure",
+        at_home=True,
+        is_plugged=True,
+        charge_state=0,
+        charge_start_minutes=0,
+        charge_duration_hours=6,
+        charge_days=[1],
+        weekly=weekly,
+        quick_enabled=True,
+        quick_minutes=9 * 60,
+        clima_duration_min=20,
+        quick_clima_duration_min=5,
+        soc_pct=50.0,
+        degraded_battery=False,
+        capacity_kwh=18.4,
+        power_kw=3.7,
+        power_source="manual",
+        charge_kind="ac",
+    )
+    assert plan_q.quick_override_active is True
+    assert calls[-1] == (5, "quick", datetime(2026, 11, 16, 8, 55, tzinfo=tz))
+
+    plan_w = resolve_desired_charge_schedule(
+        now=now,
+        mode="smart_departure",
+        at_home=True,
+        is_plugged=True,
+        charge_state=0,
+        charge_start_minutes=0,
+        charge_duration_hours=6,
+        charge_days=[1],
+        weekly=weekly_earlier,
+        quick_enabled=False,
+        quick_minutes=9 * 60,
+        clima_duration_min=20,
+        quick_clima_duration_min=5,
+        soc_pct=50.0,
+        degraded_battery=False,
+        capacity_kwh=18.4,
+        power_kw=3.7,
+        power_source="manual",
+        charge_kind="ac",
+    )
+    assert plan_w.quick_override_active is False
+    assert calls[-1] == (5, "weekly", datetime(2026, 11, 16, 6, 40, tzinfo=tz))
+
+
+async def test_quick_departure_preclimate_duration_decoupled_from_weekly(hass, monkeypatch):
+    tz = timezone.utc
+    coord = _make_coord(hass, entry_id="quick_dur_decoupled")
+    coord.departure_climate_mode = "anywhere"
+    coord.departure_preclimate_duration = 20
+    coord.quick_departure_preclimate_duration = 5
+    coord.clima_duration = 15
+    coord.departure_weekly[1] = (True, 8 * 60)
+    coord.quick_departure_enabled = True
+    coord.quick_departure_minutes = 7 * 60
+    coord.departure_climate_extras = ["passenger_seat_heating"]
+    coord.quick_departure_climate_extras = ["driver_seat_heating", "steering_wheel_heating"]
+
+    occ = coord.next_departure_occurrence(datetime(2026, 11, 16, 6, 30, tzinfo=tz))
+    assert occ is not None
+    assert occ.source == "quick"
+    assert occ.climate_start_at == datetime(2026, 11, 16, 6, 55, tzinfo=tz)
+
+    sent: list[tuple[str, dict | None]] = []
+
+    async def fake_send(key: str, params: dict | None = None) -> str:
+        sent.append((key, params))
+        return "ok"
+
+    monkeypatch.setattr(coord, "async_send_command", fake_send)
+    # 06:54 is inside weekly 20m window (06:40) and default 15m (06:45), outside quick 5m (06:55)
+    await coord._departure_tick_cb(_now=datetime(2026, 11, 16, 6, 54, tzinfo=tz))
+    assert sent == []
+
+    await coord._departure_tick_cb(_now=datetime(2026, 11, 16, 6, 55, tzinfo=tz))
+    assert sent == [
+        ("clima_on", {"temperature": "21.0", "times": "5"}),
+        ("sedile_guida_caldo", {"times": "5"}),
         ("volante_caldo", None),
     ]

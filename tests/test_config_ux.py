@@ -25,6 +25,7 @@ from custom_components.lepas.const import (
     entity_allowed,
 )
 from custom_components.lepas.coordinator import LepasCoordinator
+from custom_components.lepas.naming import CANON_ENTITY_ID, ENGLISH_KEYS
 from custom_components.lepas.scheduler import DEPARTURE_DAY_SLUGS
 from custom_components.lepas.sensor import LepasDeparturePlan
 from custom_components.lepas.switch import LepasScheduledChargeSwitch
@@ -357,6 +358,12 @@ async def test_number_notify_schedule_and_climate_target_temp_sync(
         assert coord.charge_start_minutes == 180
         assert hass.states.get("time.lepas_charge_start_time").state == "03:00:00"
 
+        # Switch to weekly departure for weekly pre-heating duration assertions
+        coord.quick_departure_enabled = False
+        coord.departure_weekly[2] = (True, 7 * 60)
+        coord.notify_schedule_changed(sync_charge=False)
+        await hass.async_block_till_done()
+
         await hass.services.async_call(
             "number",
             "set_value",
@@ -365,6 +372,7 @@ async def test_number_notify_schedule_and_climate_target_temp_sync(
         )
         assert coord.clima_duration == 20
         assert coord.departure_preclimate_duration == 20
+        assert coord.quick_departure_preclimate_duration == 15
         assert float(hass.states.get("number.lepas_departure_preclimate_duration").state) == 20.0
         assert hass.states.get("sensor.lepas_next_departure").attributes["climate_start_at"].endswith(
             "06:40:00+00:00"
@@ -378,6 +386,7 @@ async def test_number_notify_schedule_and_climate_target_temp_sync(
         )
         assert coord.departure_preclimate_duration == 10
         assert coord.clima_duration == 10
+        assert coord.quick_departure_preclimate_duration == 15
         assert float(hass.states.get("number.lepas_climate_duration").state) == 10.0
         assert hass.states.get("sensor.lepas_next_departure").attributes["climate_start_at"].endswith(
             "06:50:00+00:00"
@@ -420,8 +429,7 @@ async def test_climate_duration_aligned_to_air_durations_and_clamps(
                 blocking=True,
             )
 
-        coord.quick_departure_minutes = 7 * 60
-        coord.quick_departure_enabled = True
+        coord.departure_weekly[2] = (True, 7 * 60)
         coord.notify_schedule_changed()
         await hass.async_block_till_done()
         await hass.services.async_call(
@@ -433,6 +441,7 @@ async def test_climate_duration_aligned_to_air_durations_and_clamps(
         assert coord.clima_duration == 10
         assert float(hass.states.get("number.lepas_climate_duration").state) == 10.0
         assert coord.departure_preclimate_duration == 10
+        assert coord.quick_departure_preclimate_duration == 15
         assert float(hass.states.get("number.lepas_departure_preclimate_duration").state) == 10.0
         assert hass.states.get("sensor.lepas_next_departure").attributes["climate_start_at"].endswith(
             "06:50:00+00:00"
@@ -540,8 +549,8 @@ async def test_departure_preclimate_duration_restore_snapping_and_feature_gating
                 blocking=True,
             )
 
-        coord.quick_departure_minutes = 7 * 60
-        coord.quick_departure_enabled = True
+        coord.quick_departure_enabled = False
+        coord.departure_weekly[1] = (True, 7 * 60)
         coord.sync_charge_to_departure = True
         await hass.services.async_call(
             "number",
@@ -552,6 +561,7 @@ async def test_departure_preclimate_duration_restore_snapping_and_feature_gating
         await hass.async_block_till_done(wait_background_tasks=True)
         assert coord.departure_preclimate_duration == 10
         assert coord.clima_duration == 10
+        assert coord.quick_departure_preclimate_duration == 15
         assert float(hass.states.get("number.lepas_departure_preclimate_duration").state) == 10.0
         assert float(hass.states.get("number.lepas_climate_duration").state) == 10.0
         assert hass.states.get("sensor.lepas_next_departure").attributes["climate_start_at"].endswith(
@@ -620,6 +630,118 @@ async def test_climate_duration_boot_restore_precedence(
         assert float(hass.states.get("number.lepas_departure_preclimate_duration").state) == 10.0
     finally:
         await hass.config_entries.async_remove(entry_both.entry_id)
+        await hass.async_block_till_done()
+
+
+async def test_quick_departure_preclimate_duration_isolated_snapping_and_notify(
+    hass: HomeAssistant, cloud, monkeypatch
+) -> None:
+    sent = _patch_io(monkeypatch)
+    tz = timezone.utc
+    monkeypatch.setattr(dt_util, "now", lambda: datetime(2026, 11, 16, 6, 0, tzinfo=tz))
+
+    assert ENTITY_FEATURE_MAP[("number", "partenza_rapida_preclima_durata")] == "climate"
+    assert (
+        ENGLISH_KEYS["durata_preriscaldamento_partenza_rapida"]
+        == "quick_departure_preclimate_duration"
+    )
+    assert (
+        CANON_ENTITY_ID[("number", "partenza_rapida_preclima_durata")]
+        == "number.lepas_quick_departure_preclimate_duration"
+    )
+
+    notify_calls: list[bool] = []
+    orig_notify = LepasCoordinator.notify_schedule_changed
+
+    def spy_notify(self, *, sync_charge: bool = False, sync_native: bool = False, sync_battery: bool = False) -> None:
+        notify_calls.append(sync_charge)
+        orig_notify(
+            self,
+            sync_charge=sync_charge,
+            sync_native=sync_native,
+            sync_battery=sync_battery,
+        )
+
+    monkeypatch.setattr(LepasCoordinator, "notify_schedule_changed", spy_notify)
+
+    mock_restore_cache(
+        hass,
+        [
+            State("number.lepas_climate_duration", "10"),
+            State("number.lepas_departure_preclimate_duration", "10"),
+            State("number.lepas_quick_departure_preclimate_duration", "30"),
+            State("switch.lepas_quick_departure", "on"),
+            State("time.lepas_quick_departure_time", "07:00:00"),
+        ],
+    )
+    entry = await _setup_entry(
+        hass,
+        vin="L8QDUR00000000001",
+        entry_id="ux_q_dur_1",
+        features={"climate": True},
+        air_durations=[5, 10, 15],
+    )
+    coord = hass.data[DOMAIN][entry.entry_id]
+
+    try:
+        st = hass.states.get("number.lepas_quick_departure_preclimate_duration")
+        assert st is not None
+        assert st.attributes["min"] == 5
+        assert st.attributes["max"] == 15
+        assert st.attributes["step"] == 5
+        assert st.attributes["allowed_durations"] == [5, 10, 15]
+        assert float(st.state) == 15.0
+        # AB-LEP-018: quick restore stays independent from synced twin
+        assert coord.quick_departure_preclimate_duration == 15
+        assert coord.clima_duration == 10
+        assert coord.departure_preclimate_duration == 10
+        assert False in notify_calls
+        assert sent == []
+
+        notify_calls.clear()
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": "number.lepas_quick_departure_preclimate_duration", "value": 7},
+            blocking=True,
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert coord.quick_departure_preclimate_duration == 5
+        assert float(hass.states.get("number.lepas_quick_departure_preclimate_duration").state) == 5.0
+        assert coord.clima_duration == 10
+        assert coord.departure_preclimate_duration == 10
+        assert notify_calls == [False]
+        assert hass.states.get("sensor.lepas_next_departure").attributes["climate_start_at"].endswith(
+            "06:55:00+00:00"
+        )
+
+        # Updating climate_duration / departure_preclimate_duration must NOT mutate quick duration
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": "number.lepas_climate_duration", "value": 15},
+            blocking=True,
+        )
+        assert coord.clima_duration == 15
+        assert coord.departure_preclimate_duration == 15
+        assert coord.quick_departure_preclimate_duration == 5
+        assert float(hass.states.get("number.lepas_quick_departure_preclimate_duration").state) == 5.0
+    finally:
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+
+    entry_no_climate = await _setup_entry(
+        hass,
+        vin="L8QDUR00000000002",
+        entry_id="ux_q_dur_off",
+        features={"climate": False},
+    )
+    try:
+        coord_off = hass.data[DOMAIN][entry_no_climate.entry_id]
+        assert entity_allowed(coord_off, "number", "partenza_rapida_preclima_durata") is False
+        assert hass.states.get("number.lepas_quick_departure_preclimate_duration") is None
+    finally:
+        await hass.config_entries.async_remove(entry_no_climate.entry_id)
         await hass.async_block_till_done()
 
 
@@ -1618,6 +1740,127 @@ async def test_next_departure_ignores_invalid_restored_climate_extras(
         coord = hass.data[DOMAIN][entry.entry_id]
         assert coord.departure_climate_extras == []
         assert hass.states.get("sensor.lepas_next_departure").attributes["climate_extras"] == []
+        assert hass.states.get("sensor.lepas_next_departure").attributes["quick_climate_extras"] == []
     finally:
         await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+async def test_next_departure_restores_quick_climate_extras_independently(
+    hass: HomeAssistant, cloud, monkeypatch
+) -> None:
+    _patch_io(monkeypatch)
+    tz = timezone.utc
+    monkeypatch.setattr(dt_util, "now", lambda: datetime(2026, 11, 16, 6, 0, tzinfo=tz))
+
+    # 1) climate_extras invalid (bogus) + quick_climate_extras valid -> quick still restores & filters
+    mock_restore_cache(
+        hass,
+        [
+            State(
+                "sensor.lepas_next_departure",
+                "Disabled",
+                {
+                    "climate_extras": ["bogus_key"],
+                    "quick_climate_extras": [
+                        "driver_seat_heating",
+                        "driver_seat_ventilation",
+                        "windshield_defrost",
+                        "steering_wheel_heating",
+                    ],
+                },
+            )
+        ],
+    )
+    entry = await _setup_entry(
+        hass,
+        vin="L8QEXTRAS00000001",
+        entry_id="ux_q_extras_1",
+        features={
+            "driver_seat_heating": True,
+            "driver_seat_ventilation": True,
+            "steering_wheel_heating": True,
+            "front_windshield_electric": False,
+        },
+    )
+    try:
+        coord = hass.data[DOMAIN][entry.entry_id]
+        assert coord.departure_climate_extras == []
+        assert coord.quick_departure_climate_extras == [
+            "driver_seat_ventilation",
+            "steering_wheel_heating",
+        ]
+        # occ is None branch
+        nd_off = hass.states.get("sensor.lepas_next_departure")
+        assert nd_off.attributes["departure_at"] is None
+        assert nd_off.attributes["quick_climate_extras"] == [
+            "driver_seat_ventilation",
+            "steering_wheel_heating",
+        ]
+        # occ is not None branch
+        coord.quick_departure_enabled = True
+        coord.quick_departure_minutes = 7 * 60
+        coord.async_update_listeners()
+        await hass.async_block_till_done()
+        nd_on = hass.states.get("sensor.lepas_next_departure")
+        assert nd_on.attributes["departure_at"] is not None
+        assert nd_on.attributes["quick_climate_extras"] == [
+            "driver_seat_ventilation",
+            "steering_wheel_heating",
+        ]
+    finally:
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+
+    # 2) climate_extras absent (None) + quick_climate_extras valid -> quick restores
+    mock_restore_cache(
+        hass,
+        [
+            State(
+                "sensor.lepas_next_departure",
+                "Disabled",
+                {"quick_climate_extras": ["steering_wheel_heating"]},
+            )
+        ],
+    )
+    entry_none = await _setup_entry(
+        hass,
+        vin="L8QEXTRAS00000002",
+        entry_id="ux_q_extras_2",
+        features={"steering_wheel_heating": True},
+    )
+    try:
+        coord_none = hass.data[DOMAIN][entry_none.entry_id]
+        assert coord_none.departure_climate_extras == []
+        assert coord_none.quick_departure_climate_extras == ["steering_wheel_heating"]
+    finally:
+        await hass.config_entries.async_remove(entry_none.entry_id)
+        await hass.async_block_till_done()
+
+    # 3) climate_extras valid + quick_climate_extras invalid -> weekly restores, quick ignored
+    mock_restore_cache(
+        hass,
+        [
+            State(
+                "sensor.lepas_next_departure",
+                "Disabled",
+                {
+                    "climate_extras": ["steering_wheel_heating"],
+                    "quick_climate_extras": ["invalid_extra"],
+                },
+            )
+        ],
+    )
+    entry_bad_q = await _setup_entry(
+        hass,
+        vin="L8QEXTRAS00000003",
+        entry_id="ux_q_extras_3",
+        features={"steering_wheel_heating": True},
+    )
+    try:
+        coord_bad_q = hass.data[DOMAIN][entry_bad_q.entry_id]
+        assert coord_bad_q.departure_climate_extras == ["steering_wheel_heating"]
+        assert coord_bad_q.quick_departure_climate_extras == []
+    finally:
+        await hass.config_entries.async_remove(entry_bad_q.entry_id)
         await hass.async_block_till_done()

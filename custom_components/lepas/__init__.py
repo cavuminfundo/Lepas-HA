@@ -56,6 +56,7 @@ _DEPARTURE_CLIMATE_EXTRAS_SCHEMA = vol.Schema(
     {
         vol.Optional("entry_id"): object,
         vol.Required("extras"): object,
+        vol.Optional("scope"): object,
     }
 )
 
@@ -441,8 +442,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
     async def _handle_set_departure_climate_extras(call: ServiceCall) -> None:
         coord = _resolve_coordinator(hass, call.data.get("entry_id"))
+        scope = call.data["scope"] if "scope" in call.data else "weekly"
         try:
-            await coord.async_set_departure_climate_extras(call.data["extras"])
+            await coord.async_set_departure_climate_extras(call.data["extras"], scope=scope)
         except ValueError as err:
             raise ServiceValidationError(str(err)) from err
 
