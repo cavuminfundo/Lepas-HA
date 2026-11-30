@@ -1736,6 +1736,55 @@ class LepasCoordinator(DataUpdateCoordinator):
                     return
             await self._schedule_travel_refresh()
 
+    def _car_native_departure_sig(self) -> tuple | None:
+        """Build the car's current native departure signature from realtime/cache, or None if unknown."""
+        from .entity import field_on
+
+        rt = (self.data or {}).get("realtime")
+        src = (
+            rt
+            if isinstance(rt, dict) and ("mainSwitcher" in rt or "appointmentTravelSetVOS" in rt)
+            else self._cached_travel_appoint
+        )
+        if not isinstance(src, dict) or (
+            "mainSwitcher" not in src and "appointmentTravelSetVOS" not in src
+        ):
+            return None
+
+        main_state = field_on(src.get("mainSwitcher"))
+        piani = src.get("appointmentTravelSetVOS")
+        piano = piani[0] if (isinstance(piani, list) and piani and isinstance(piani[0], dict)) else None
+        if piano is None:
+            return ("0", 0, ()) if main_state is False else None
+
+        sw_state = field_on(piano.get("switcher"))
+        if sw_state is None and main_state is not False:
+            return None
+        if not ((main_state is not False) and any(field_on(p.get("switcher")) is True for p in piani if isinstance(p, dict))):
+            return ("0", 0, ())
+
+        raw_tt = piano.get("travelTime")
+        if isinstance(raw_tt, bool) or raw_tt is None:
+            return None
+        try:
+            car_utc_min = int(raw_tt)
+        except (TypeError, ValueError):
+            return None
+        if not 0 <= car_utc_min < 1440:
+            return None
+
+        raw_days = piano.get("travelDate")
+        if raw_days is None:
+            raw_days = piano.get("travelWeekday")
+        if raw_days is None:
+            return None
+        if raw_days == [] or (isinstance(raw_days, str) and not raw_days.strip()):
+            return ("1", car_utc_min, ())
+        try:
+            return ("1", car_utc_min, tuple(parse_days_input(raw_days)))
+        except ValueError:
+            return None
+
     async def _async_sync_native_departure(self, occ: DepartureOccurrence | None) -> bool:
         if self._timers.closing:
             return False
@@ -1744,6 +1793,11 @@ class LepasCoordinator(DataUpdateCoordinator):
             sig == self._last_synced_native_dep_sig
             or sig == self._last_attempted_native_dep_sig
         ):
+            return False
+        # Skip redundant cloud resend (and ECU wake-up) after HA restart when car already matches.
+        if self._last_synced_native_dep_sig is None and self._car_native_departure_sig() == sig:
+            self._last_synced_native_dep_sig = sig
+            self._last_attempted_native_dep_sig = None
             return False
         try:
             await self.async_send_command(cmd_key, body)
@@ -2276,6 +2330,11 @@ class LepasCoordinator(DataUpdateCoordinator):
         """Override manuale: invia subito ricarica_prog_on ignorando blocchi anti-duplicato."""
         if self._timers.closing:
             return
+        has_override = (
+            start_minutes is not None
+            or duration_hours is not None
+            or days is not None
+        )
         if start_minutes is not None:
             if isinstance(start_minutes, bool):
                 raise ValueError(f"start_minutes cannot be bool: {start_minutes!r}")
@@ -2297,40 +2356,56 @@ class LepasCoordinator(DataUpdateCoordinator):
         if self._timers.closing:
             return
 
-        dur_h = int(self.charge_duration_hours or 6)
-        start_min = align_charge_start_minutes(self.charge_start_minutes)
-        eff_days = self.effective_charge_days()
         now = dt_util.now()
         eval_plan = self.evaluate_charge_plan(now)
-        target_iso = "manual"
-        ref_date: date | None = None
         if (
-            eval_plan.action == "enable"
-            and eval_plan.start_minutes == start_min
-            and eval_plan.duration_minutes == dur_h * 60
-            and tuple(
-                self.effective_charge_days(list(eval_plan.days or self.charge_days))
-            )
-            == tuple(eff_days)
+            not has_override
+            and eval_plan.action == "enable"
+            and eval_plan.start_minutes is not None
+            and eval_plan.duration_minutes is not None
         ):
+            start_min = align_charge_start_minutes(eval_plan.start_minutes)
+            dur_min = int(eval_plan.duration_minutes)
+            eff_days = self.effective_charge_days(
+                list(eval_plan.days or self.charge_days)
+            )
             target_iso = eval_plan.target_key
             ref_date = eval_plan.ref_date
-        elif self._charge_window_mode == "fixed" and not self.quick_departure_enabled:
-            target_iso = "fixed"
-        elif self.sync_charge_to_departure:
-            occ = self.next_departure_occurrence(now)
-            if occ is not None:
-                occ_charge_start = compute_charge_start_datetime(occ.departure_at, dur_h)
-                occ_start_min = occ_charge_start.hour * 60 + occ_charge_start.minute
-                occ_days = self.effective_charge_days([occ_charge_start.isoweekday()])
-                if occ_start_min == start_min and tuple(occ_days) == tuple(eff_days):
-                    target_iso = occ.key
-                    ref_date = occ_charge_start.date()
+            self.charge_start_minutes = start_min
+        else:
+            dur_h = int(self.charge_duration_hours or 6)
+            dur_min = dur_h * 60
+            start_min = align_charge_start_minutes(self.charge_start_minutes)
+            eff_days = self.effective_charge_days()
+            target_iso = "manual"
+            ref_date = None
+            if (
+                eval_plan.action == "enable"
+                and eval_plan.start_minutes == start_min
+                and eval_plan.duration_minutes == dur_min
+                and tuple(
+                    self.effective_charge_days(list(eval_plan.days or self.charge_days))
+                )
+                == tuple(eff_days)
+            ):
+                target_iso = eval_plan.target_key
+                ref_date = eval_plan.ref_date
+            elif self._charge_window_mode == "fixed" and not self.quick_departure_enabled:
+                target_iso = "fixed"
+            elif self.sync_charge_to_departure:
+                occ = self.next_departure_occurrence(now)
+                if occ is not None:
+                    occ_charge_start = compute_charge_start_datetime(occ.departure_at, dur_h)
+                    occ_start_min = occ_charge_start.hour * 60 + occ_charge_start.minute
+                    occ_days = self.effective_charge_days([occ_charge_start.isoweekday()])
+                    if occ_start_min == start_min and tuple(occ_days) == tuple(eff_days):
+                        target_iso = occ.key
+                        ref_date = occ_charge_start.date()
 
         self._last_attempted_charge_sig = None
         plan = self.build_charge_appoint_plan(
             local_start_minutes=start_min,
-            duration_hours=dur_h,
+            duration_minutes=dur_min,
             local_days=eff_days,
             switch_status=1,
             ref_date=ref_date,
@@ -2345,7 +2420,7 @@ class LepasCoordinator(DataUpdateCoordinator):
         self._last_synced_charge_sig = (
             "enable",
             start_min,
-            dur_h * 60,
+            dur_min,
             tuple(eff_days),
             target_iso,
         )

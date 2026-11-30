@@ -1868,3 +1868,100 @@ async def test_scoped_climate_extras_closing_guard_preclimate_dispatch_and_quick
     assert coord.quick_departure_climate_extras == ["driver_seat_heating", "steering_wheel_heating"]
     assert coord.departure_climate_extras == ["passenger_seat_heating"]
 
+
+@pytest.mark.asyncio
+async def test_native_departure_sync_skips_when_car_realtime_already_matches(hass, monkeypatch):
+    rome = ZoneInfo("Europe/Rome")
+    now = datetime(2026, 11, 29, 20, 33, tzinfo=rome)
+    monkeypatch.setattr(dt_util, "now", lambda: now)
+    hass.config.time_zone = "Europe/Rome"
+
+    coord = _make_coord(
+        hass,
+        data={
+            DATA_VEHICLE_FEATURES: {
+                "scheduled_departure_control": True,
+                "scheduled_departure_custom_days": True,
+            }
+        },
+        entry_id="native_skip_boot",
+    )
+    coord.native_departure_sync = True
+    # Mon & Wed at 06:05 CET (365 local -> 305 UTC)
+    coord.departure_weekly[1] = (True, 6 * 60 + 5)
+    coord.departure_weekly[3] = (True, 6 * 60 + 5)
+    coord._applied_schedule_sig = coord.departure_schedule_signature()
+
+    sent: list[tuple[str, dict | None]] = []
+
+    async def fake_send(key: str, params: dict | None = None) -> str:
+        sent.append((key, params))
+        return "ok"
+
+    monkeypatch.setattr(coord, "async_send_command", fake_send)
+
+    occ = coord.next_departure_occurrence(now)
+    assert occ is not None
+
+    # 1. Boot/reload with matching ON schedule in realtime -> skips cloud send and seeds sig
+    coord.data["realtime"] = {
+        "mainSwitcher": "1",
+        "appointmentTravelSetVOS": [
+            {"id": 777123, "switcher": "1", "travelTime": "305", "travelDate": "1,3"}
+        ],
+    }
+    assert coord._last_synced_native_dep_sig is None
+    res = await coord._async_sync_native_departure(occ)
+    assert res is False
+    assert sent == []
+    assert coord._last_synced_native_dep_sig == ("1", 305, (1, 3))
+
+    # 2. Mismatch in realtime (different travelTime / travelDate / switcher) -> sends command
+    for bad_rt in (
+        {"mainSwitcher": "1", "appointmentTravelSetVOS": [{"switcher": "1", "travelTime": "360", "travelDate": "1,3"}]},
+        {"mainSwitcher": "1", "appointmentTravelSetVOS": [{"switcher": "1", "travelTime": "305", "travelDate": "1"}]},
+        {"mainSwitcher": "1", "appointmentTravelSetVOS": [{"switcher": "0", "travelTime": "305", "travelDate": "1,3"}]},
+    ):
+        sent.clear()
+        coord._last_synced_native_dep_sig = None
+        coord.data["realtime"] = bad_rt
+        res = await coord._async_sync_native_departure(occ)
+        assert res is True
+        assert len(sent) == 1 and sent[0][0] == "partenza_prog_on"
+
+    # 3. Matching OFF schedule (mainSwitcher="0" or switcher="0") -> skips partenza_prog_off
+    for off_rt in (
+        {"mainSwitcher": "0"},
+        {"mainSwitcher": "1", "appointmentTravelSetVOS": [{"switcher": "0", "travelTime": "305", "travelDate": "1,3"}]},
+    ):
+        sent.clear()
+        coord._last_synced_native_dep_sig = None
+        coord.data["realtime"] = off_rt
+        res = await coord._async_sync_native_departure(None)
+        assert res is False
+        assert sent == []
+        assert coord._last_synced_native_dep_sig == ("0", 0, ())
+
+    # 4. Unknown/missing or malformed realtime -> proceeds to send normally
+    for unknown_rt in (
+        {},
+        {"mainSwitcher": "1", "appointmentTravelSetVOS": [{"switcher": "1", "travelTime": True, "travelDate": "1,3"}]},
+        {"mainSwitcher": "1", "appointmentTravelSetVOS": [{"switcher": "1", "travelTime": "bad", "travelDate": "1,3"}]},
+        {"mainSwitcher": "1", "appointmentTravelSetVOS": [{"switcher": "1", "travelTime": "305"}]},
+    ):
+        sent.clear()
+        coord._last_synced_native_dep_sig = None
+        coord.data["realtime"] = unknown_rt
+        res = await coord._async_sync_native_departure(occ)
+        assert res is True
+        assert len(sent) == 1 and sent[0][0] == "partenza_prog_on"
+
+    # 5. Explicit manual Apply still forces send even when realtime matches
+    sent.clear()
+    coord.data["realtime"] = {
+        "mainSwitcher": "1",
+        "appointmentTravelSetVOS": [{"switcher": "1", "travelTime": "305", "travelDate": "1,3"}],
+    }
+    await coord.async_apply_departure_schedule()
+    assert len(sent) == 1 and sent[0][0] == "partenza_prog_on"
+

@@ -16,6 +16,22 @@ dell'integrazione: aggiorna da **HACS → Lepas Connect → Aggiorna**.
 
 ## [Non rilasciato]
 
+## v1.36.1 — 2026-11-30
+
+### 🇬🇧 English
+
+- **Cold-Boot Native Departure Sync Guard (`coordinator.py`)**:
+  - Added `_car_native_departure_sig()` and a cold-boot check in `_async_sync_native_departure()` so that when Home Assistant restarts or reloads (`_last_synced_native_dep_sig is None`) and the vehicle's `realtime` (`mainSwitcher` + `appointmentTravelSetVOS`) already matches the target schedule, the coordinator seeds its in-memory signature without resending `partenza_prog_on` / `partenza_prog_off` or waking the vehicle ECU unnecessarily.
+- **Smart Departure Alignment on Apply Button & Switch ON (`coordinator.py`, `switch.py`)**:
+  - Updated `async_apply_charging_schedule()` (when invoked without explicit overrides) and `LepasScheduledChargeSwitch._plan(1)` to send the active `Partenza Smart` plan's `start_minutes`, `duration_minutes`, `days`, and `ref_date` instead of fixed-mode `charge_duration_hours` / `charge_days` fallbacks, so `sensor.lepas_scheduled_charging_window` reports `Sincronizzato` immediately after applying.
+
+### 🇮🇹 Italiano
+
+- **Guardia anti-risveglio al riavvio per la partenza programmata (`coordinator.py`)**:
+  - Aggiunto `_car_native_departure_sig()` e controllo a freddo in `_async_sync_native_departure()`: al riavvio/reload di Home Assistant (`_last_synced_native_dep_sig is None`), se i dati `realtime` dell'auto (`mainSwitcher` + `appointmentTravelSetVOS`) corrispondono già al piano configurato, il coordinator allinea la firma in memoria senza re-inviare `partenza_prog_on` / `partenza_prog_off` né svegliare inutilmente l'auto.
+- **Allineamento Partenza Smart su pulsante Applica e switch Ricarica programmata (`coordinator.py`, `switch.py`)**:
+  - Aggiornati `async_apply_charging_schedule()` (se chiamato senza override manuali) e `LepasScheduledChargeSwitch._plan(1)` per inviare orario di avvio, durata stimata e giorno del piano `Partenza Smart` attivo al posto dei valori manuali fissi (`charge_duration_hours` / `charge_days`), evitando il falso stato `Da sincronizzare` dopo l'invio.
+
 ## v1.36.0 — 2026-11-28
 
 ### 🇬🇧 English

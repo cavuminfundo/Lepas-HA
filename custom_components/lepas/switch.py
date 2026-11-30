@@ -780,6 +780,31 @@ class LepasScheduledChargeSwitch(LepasOptimisticMixin, LepasEntity, SwitchEntity
         return attrs or None
 
     def _plan(self, switch_status: int) -> dict:
+        if (
+            switch_status == 1
+            and callable(getattr(self.coordinator, "evaluate_charge_plan", None))
+            and callable(getattr(self.coordinator, "build_charge_appoint_plan", None))
+        ):
+            eval_plan = self.coordinator.evaluate_charge_plan()
+            if (
+                eval_plan.action == "enable"
+                and eval_plan.start_minutes is not None
+                and eval_plan.duration_minutes is not None
+            ):
+                eff_fn = getattr(self.coordinator, "effective_charge_days", None)
+                raw_days = list(eval_plan.days) if eval_plan.days else None
+                days = (
+                    list(eff_fn(raw_days))
+                    if callable(eff_fn)
+                    else (raw_days or [1, 2, 3, 4, 5, 6, 7])
+                )
+                return self.coordinator.build_charge_appoint_plan(
+                    local_start_minutes=int(eval_plan.start_minutes),
+                    duration_minutes=int(eval_plan.duration_minutes),
+                    local_days=days,
+                    switch_status=1,
+                    ref_date=eval_plan.ref_date,
+                )
         mins = getattr(self.coordinator, "charge_start_minutes", None)
         if mins is None:
             mins = int(getattr(self.coordinator, "charge_start_hour", 8) or 8) * 60

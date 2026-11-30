@@ -780,3 +780,76 @@ async def test_departure_tick_ui_sig_notifications_and_dedup(
     finally:
         unsub()
         coord.async_stop()
+
+
+@pytest.mark.asyncio
+async def test_apply_and_switch_on_use_smart_departure_plan_without_overrides(hass: HomeAssistant, monkeypatch):
+    from custom_components.lepas.sensor import LepasScheduledChargingWindowSensor
+    from custom_components.lepas.switch import LepasScheduledChargeSwitch
+
+    rome = ZoneInfo("Europe/Rome")
+    hass.config.time_zone = "Europe/Rome"
+    now = datetime(2026, 11, 29, 22, 41, tzinfo=rome)
+    monkeypatch.setattr(dt_util, "now", lambda: now)
+
+    _, coord, sent = _make_coord(hass, monkeypatch, entry_id="smart_apply_switch")
+    try:
+        coord.set_poll_enabled(True)
+        coord.position = {"lat": HOME_LAT, "lon": HOME_LON}
+        coord.data["fields"] = {"soc": "63", "dumpEnergy": "63", "chargeState": "0"}
+        coord.charge_duration_hours = 8
+        coord.charge_days = [1, 2, 3, 4, 5, 6, 7]
+        coord.home_charge_power_kw = 2.2
+        coord.home_charge_power_auto = False
+        coord.departure_weekly[1] = (True, 9 * 60 + 15)  # Mon 09:15 CET
+        coord.set_charge_window_mode("smart_departure", sync_charge=False)
+
+        plan = coord.evaluate_charge_plan(now)
+        assert plan.action == "enable"
+        assert plan.start_minutes == 5 * 60 + 15  # 05:15 CET
+        assert plan.duration_minutes == 240
+        assert plan.days == (1,)
+
+        # 1. async_apply_charging_schedule() without overrides sends Smart plan (240 min, [1], 04:15 UTC = 255)
+        await coord.async_apply_charging_schedule()
+        assert len(sent) == 1
+        assert sent[0][0] == "ricarica_prog_on"
+        wire = sent[0][1]["chargeAppointPlans"][0]
+        assert wire["timeConsuming"] == 240
+        assert wire["cycleData"] == [1]
+        assert wire["startTime"] == 4 * 60 + 15
+        assert wire["switchStatus"] == 1
+        assert coord._last_synced_charge_sig[:4] == ("enable", 5 * 60 + 15, 240, (1,))
+
+        # 2. LepasScheduledChargeSwitch._plan(1) uses Smart plan; _plan(0) keeps manual fallback
+        sw = LepasScheduledChargeSwitch(coord)
+        sw.hass = hass
+        on_wire = sw._plan(1)
+        assert on_wire["timeConsuming"] == 240
+        assert on_wire["cycleData"] == [1]
+        assert on_wire["startTime"] == 4 * 60 + 15
+        assert on_wire["switchStatus"] == 1
+
+        off_wire = sw._plan(0)
+        assert off_wire["switchStatus"] == 0
+        assert off_wire["timeConsuming"] == 8 * 60
+
+        # 3. _synced_with_car returns True when car fields contain the Smart wire plan
+        coord.data["fields"]["chargeAppointPlans"] = [wire]
+        win_sensor = LepasScheduledChargingWindowSensor(coord)
+        win_sensor.hass = hass
+        s_min, d_min, s_days = win_sensor._window_params(plan)
+        assert win_sensor._synced_with_car(
+            s_min, d_min / 60.0, s_days, dur_min=d_min, ref_date=plan.ref_date, plan=plan
+        ) is True
+
+        # 4. Explicit overrides still take precedence
+        sent.clear()
+        await coord.async_apply_charging_schedule(start_minutes=60, duration_hours=6, days=[2])
+        assert len(sent) == 1
+        ovr = sent[0][1]["chargeAppointPlans"][0]
+        assert ovr["timeConsuming"] == 360
+        assert ovr["startTime"] == 0  # 01:00 CET -> 00:00 UTC
+        assert ovr["cycleData"] == [2]
+    finally:
+        coord.async_stop()
