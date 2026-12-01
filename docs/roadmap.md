@@ -73,3 +73,23 @@
 ## Phase 4: Field Testing & Live Vehicle Validation (Current Focus)
 - [ ] Field verification with live Lepas L8 vehicle account.
 - [ ] Live telemetry push monitoring and CAN-bus parameter calibration.
+
+---
+
+## Phase 5: Solar / Green Surplus Charging & Safety Guardrail (📋 Planned)
+> **Design Spec**: [2026-11-28-solar-charging-design.md](file:///./docs/superpowers/specs/2026-11-28-solar-charging-design.md)
+
+- [ ] **5.1 Motore Solar Charging & Guardrail PHEV (`solar_charging.py`)**:
+  - Macchina a stati isolata (`idle_unplugged`, `away_bypass`, `waiting_solar`, `charging_solar`, `forcing_grid`, `manual_boost`, `completed`) su comandi nativi `ricarica_start` / `ricarica_stop` a potenza fissa appresa.
+  - Calcolo surplus netto con 3 schemi sensori (`grid_meter` con `invert_sign`, `solar_and_house`, `solar_only` + baseload), supporto opzionale batteria di accumulo domestica, media mobile 60s e isteresi anti-nuvole (`180s` start / `300s` stop / `600s` cooldown).
+  - Guardrail di sicurezza PHEV legato alle partenze programmate (`next_departure_occurrence`): pavimento `15%` (soglia termico) + riserva `5%` pre-clima, target in `km` EV o `%` SoC e calcolo del Punto di Non Ritorno ($T_{\text{force}}$) per forzare da rete solo l'energia mancante (nessun prelievo da rete senza partenza attiva).
+- [ ] **5.2 Auto-Discovery HA Energy, Entità & Coordinator**:
+  - Auto-discovery a 3 livelli da HA Energy + `EntityRegistry` (sensori `power` e `battery` fratelli sullo stesso dispositivo) + catalogo sensori `power` con lettura live in `W`.
+  - Estensione di `select.lepas_charge_window_mode` con l'opzione `"solar"` (disabilitando `chargeAppointControl` nativo) e creazione entità `lepas_solar_*` (`sensor.lepas_solar_charging_state`, `sensor.lepas_solar_surplus`, `switch.lepas_solar_guardrail`, `select.lepas_solar_guardrail_unit`, `number.lepas_solar_guardrail_target_km`, `number.lepas_solar_guardrail_target_soc`, `number.lepas_solar_guardrail_reserve_pct`, `select.lepas_solar_grid_profile`, `number.lepas_solar_max_grid_import`, `button.lepas_solar_boost`).
+  - Servizio validato `lepas.configure_solar_charging` sincronizzato con `LepasOptionsFlow` e `LepasCoordinator`.
+- [ ] **5.3 Card dedicata `lepas-solar-card.js` & integrazione `lepas-card.js`**:
+  - Card standalone ES2019 (`custom:lepas-solar-card`, registrata in `__init__.py` e `window.customCards`) con stato live, flusso FV, guardrail `km`/`%`, 3 preset parlanti Sole/Rete (`100% Sole`, `Bilanciato`, `Sole + Rete`) e sezione espandibile di configurazione/auto-discovery sensori.
+  - Aggiornamento minimale di `lepas-card.js` per supportare `"solar"` nel selettore modalità con box riassuntivo compatto nel tab Ricarica.
+- [ ] **5.4 Test Suite & Validazione sul campo**:
+  - Unit test completi (`tests/test_solar_charging.py`), test di integrazione HA/coordinator/servizi e test JS/ES2019 (`tests/lepas_solar_card.test.mjs`, `tests/test_lovelace_card.py`).
+  - Taratura dal vivo delle soglie di isteresi e del bilancio energetico su impianto fotovoltaico reale con Lepas L8.
