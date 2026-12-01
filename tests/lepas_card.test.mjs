@@ -1364,6 +1364,10 @@ test("v1.22.0 Native <dialog> modal confirmation for all 10 stateless + 5 sensit
   ];
 
   for (const mc of modalCases) {
+    if (mc.selector.includes("sec_flash_lights")) {
+      card.disconnectedCallback();
+      card.connectedCallback();
+    }
     const beforeCalls = hass.calls.length;
     const btn = card.shadowRoot.querySelector(mc.selector);
     assert.ok(btn, `Missing modal-confirmed button ${mc.selector}`);
@@ -2215,6 +2219,8 @@ test("v1.21.2 Scheduled car departure readout & adaptive Apply/Disable on car bu
   assert.equal(card.shadowRoot.querySelector('[data-bind="schedDepText"]').textContent, "Disattivata");
 
   // When HA has an active departure & car plan is disabled (legacy without pending attrs) -> shows "Disattivata" & "Applica su auto"
+  card.disconnectedCallback();
+  card.connectedCallback();
   card.hass = makeFullHass({
     "switch.lepas_quick_departure": makeState("switch.lepas_quick_departure", "on"),
     "button.lepas_apply_departure_schedule": makeState("button.lepas_apply_departure_schedule", "unknown"),
@@ -3008,6 +3014,8 @@ test("v1.24.0 Departure status label vs Overview nextDeparture, 3-state button m
   });
 
   // (c2) !haHasActiveDep && carActive && has_pending_changes: true -> "Disattiva piano" (disable_departure_schedule)
+  card3State.disconnectedCallback();
+  card3State.connectedCallback();
   card3State.hass = makeFullHass({
     "switch.lepas_quick_departure": makeState("switch.lepas_quick_departure", "off"),
     "switch.lepas_departure_mon_enabled": makeState("switch.lepas_departure_mon_enabled", "off"),
@@ -6975,3 +6983,545 @@ test("3-tab schedule switcher, dedicated Quick Departure panel, scoped extras/du
     Date.now = origDateNow;
   }
 });
+
+test("charging_active UX, charge_window_mode 'off' visibility, Applica piano sync styling, and ES2019 check", () => {
+  const h = LepasCard._helpers;
+  const now1206 = new Date(2026, 10, 28, 12, 6, 0, 0);
+
+  // 1. ES2019 static check: ZERO optional chaining (?.) and ZERO nullish coalescing (??)
+  const cardSource = readFileSync(
+    new URL("../custom_components/lepas/lovelace/lepas-card.js", import.meta.url),
+    "utf8"
+  );
+  assert.equal(/\?\.|\?\?/.test(cardSource), false, "lepas-card.js must remain strict ES2019 without ?. or ??");
+
+  // 2. I18N keys for charging_active & cooldown buttons across IT / EN / NL
+  assert.equal(h.getTexts("it").chargingActiveBadge, "In ricarica");
+  assert.equal(h.getTexts("en").chargingActiveBadge, "Charging");
+  assert.equal(h.getTexts("nl").chargingActiveBadge, "Opladen");
+  assert.equal(h.getTexts("it").smartChargingActive, "Ricarica già in corso");
+  assert.equal(h.getTexts("en").smartChargingActive, "Charging in progress");
+  assert.equal(h.getTexts("nl").smartChargingActive, "Laden al actief");
+  assert.equal(h.getTexts("it").btnSending, "Invio in corso…");
+  assert.equal(h.getTexts("en").btnSending, "Sending…");
+  assert.equal(h.getTexts("nl").btnSending, "Verzenden…");
+  assert.equal(h.getTexts("it").btnSent, "Inviato…");
+  assert.equal(h.getTexts("en").btnSent, "Sent…");
+  assert.equal(h.getTexts("nl").btnSent, "Verzonden…");
+
+  // 3. resolveChargeTimelineState for charging_active (live vs empty fallback)
+  const tlLive = h.resolveChargeTimelineState({
+    schedWinAlive: true,
+    swAttrs: { window_mode: "smart_departure", effective_action: "noop", plan_reason: "charging_active" },
+    winMode: "smart_departure",
+    isCharging: true,
+    remMinutes: 101,
+    nowDate: now1206,
+    t: h.getTexts("it"),
+  });
+  assert.equal(tlLive.kind, "live");
+  assert.equal(tlLive.label, "12:06 → ~13:47");
+
+  const tlEmpty = h.resolveChargeTimelineState({
+    schedWinAlive: true,
+    swAttrs: { window_mode: "smart_departure", effective_action: "noop", plan_reason: "charging_active" },
+    winMode: "smart_departure",
+    isCharging: false,
+    remMinutes: null,
+    nowDate: now1206,
+    t: h.getTexts("it"),
+  });
+  assert.equal(tlEmpty.kind, "empty");
+  assert.equal(tlEmpty.segs.length, 0);
+  assert.equal(tlEmpty.label, "Ricarica già in corso");
+
+  // 4. charging_active DOM: emerald badge (no is-amber), Smart text, live timeline, neutral disabled Applica piano
+  const makeChgActiveHass = (lang = "it", extraOverrides = {}) => makeFullHass({
+    "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "smart_departure", {
+      options: ["off", "fixed", "smart_departure"],
+    }),
+    "select.lepas_charge_days": makeState("select.lepas_charge_days", "weekdays", {
+      options: ["all_days", "weekdays", "weekend", "mon_wed_fri", "tue_thu_sat", "custom"],
+      days: [1, 2, 3, 4, 5],
+    }),
+    "switch.lepas_home_charge_power_auto": makeState("switch.lepas_home_charge_power_auto", "on"),
+    "number.lepas_home_charge_power": makeState("number.lepas_home_charge_power", "2.3", { min: 1.4, max: 40, step: 0.1 }),
+    "sensor.lepas_next_departure": makeState("sensor.lepas_next_departure", "Domani 08:00", {
+      departure_at: "2026-11-27T08:00:00+01:00",
+      planned_charge_start: null,
+    }),
+    "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "23:00 → 05:00 · Tutti i giorni", {
+      start_time: "23:00",
+      end_time: "05:00",
+      days: [1, 2, 3, 4, 5, 6, 7],
+      window_mode: "smart_departure",
+      effective_action: "noop",
+      plan_reason: "charging_active",
+      synced_with_car: null,
+    }),
+    ...extraOverrides,
+  }, lang);
+
+  const card = createCard({ layout: "compact", default_tab: "charging" }, makeChgActiveHass("it"));
+  const root = card.shadowRoot;
+  const syncBadge = root.querySelector('[data-bind="schedSyncBadge"]');
+  const depTxt = root.querySelector('[data-bind="depChargeStartText"]');
+  const applySchedBtn = root.querySelector('[data-bind="applySchedBtn"]');
+  const track = root.querySelector('[data-bind="timelineTrack"]');
+
+  assert.equal(syncBadge.classList.contains("hidden"), false);
+  assert.equal(syncBadge.classList.contains("is-emerald"), true);
+  assert.equal(syncBadge.classList.contains("is-amber"), false);
+  assert.equal(syncBadge.textContent, "In ricarica");
+  assert.equal(depTxt.textContent, "Ricarica già in corso · Domani 08:00");
+  assert.equal(track.getAttribute("data-timeline-kind"), "live");
+  assert.ok(applySchedBtn);
+  assert.equal(applySchedBtn.classList.contains("is-primary"), false, "Applica piano must be neutral during charging_active");
+  assert.equal(applySchedBtn.disabled, true, "Applica piano must be disabled during charging_active");
+
+  // Plan reason changes away from charging_active -> Applica piano re-enables and gets is-primary if unsynced
+  card.hass = makeChgActiveHass("it", {
+    "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "04:00 → 08:00 · Ven", {
+      start_time: "04:00",
+      end_time: "08:00",
+      days: [5],
+      window_mode: "smart_departure",
+      effective_action: "enable",
+      plan_reason: "smart_home",
+      synced_with_car: false,
+    }),
+  });
+  assert.equal(syncBadge.classList.contains("is-amber"), true);
+  assert.equal(syncBadge.classList.contains("is-emerald"), false);
+  assert.equal(syncBadge.textContent, "Da sincronizzare");
+  assert.equal(applySchedBtn.disabled, false);
+  assert.equal(applySchedBtn.classList.contains("is-primary"), true);
+
+  // Synced with car === true -> neutral (no is-primary) and still enabled
+  card.hass = makeChgActiveHass("it", {
+    "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "04:00 → 08:00 · Ven", {
+      start_time: "04:00",
+      end_time: "08:00",
+      days: [5],
+      window_mode: "smart_departure",
+      effective_action: "enable",
+      plan_reason: "smart_home",
+      synced_with_car: true,
+    }),
+  });
+  assert.equal(syncBadge.classList.contains("is-emerald"), true);
+  assert.equal(syncBadge.textContent, "Sincronizzato");
+  assert.equal(applySchedBtn.disabled, false);
+  assert.equal(applySchedBtn.classList.contains("is-primary"), false, "Applica piano must drop is-primary when synced_with_car is true");
+
+  // 5. Mode 'off' (Spenta): hides manualChargeBox, homePowerBox, fallback2131Badge, applySchedBtn; keeps schedToggleBtn + mode switcher
+  card.hass = makeChgActiveHass("it", {
+    "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "off", {
+      options: ["off", "fixed", "smart_departure"],
+    }),
+    "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "23:00 → 05:00 · Tutti i giorni", {
+      days: [1, 2, 3, 4, 5, 6, 7],
+      window_mode: "off",
+      effective_action: "noop",
+      plan_reason: "mode_off",
+      synced_with_car: null,
+    }),
+  });
+  const manualBox = root.querySelector('[data-bind="manualChargeBox"]');
+  const homePowerBox = root.querySelector('[data-bind="homePowerBox"]');
+  const fb2131 = root.querySelector('[data-bind="fallback2131Badge"]');
+  const schedToggleBtn = root.querySelector('[data-bind="schedToggleBtn"]');
+  const cwmGroup = root.querySelector('[data-bind="chargeWindowModeGroup"]');
+
+  assert.equal(manualBox.classList.contains("hidden"), true);
+  assert.equal(homePowerBox.classList.contains("hidden"), true);
+  assert.equal(fb2131.classList.contains("hidden"), true);
+  assert.equal(applySchedBtn.classList.contains("hidden"), true);
+  assert.equal(applySchedBtn.hidden, true);
+  assert.equal(schedToggleBtn.classList.contains("hidden"), false);
+  assert.equal(cwmGroup.classList.contains("hidden"), false);
+
+  // Switching back to "fixed" restores manualChargeBox, homePowerBox, applySchedBtn, and fallback2131Badge
+  card.hass = makeChgActiveHass("it", {
+    "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "fixed", {
+      options: ["off", "fixed", "smart_departure"],
+    }),
+    "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "23:00 → 05:00 · Tutti i giorni", {
+      start_time: "23:00",
+      end_time: "05:00",
+      days: [1, 2, 3, 4, 5, 6, 7],
+      window_mode: "fixed",
+      effective_action: "enable",
+      plan_reason: "fixed_home",
+      synced_with_car: false,
+    }),
+  });
+  assert.equal(manualBox.classList.contains("hidden"), false);
+  assert.equal(homePowerBox.classList.contains("hidden"), false);
+  assert.equal(fb2131.classList.contains("hidden"), false);
+  assert.equal(applySchedBtn.classList.contains("hidden"), false);
+  assert.equal(applySchedBtn.hidden, false);
+
+  // Switching to "smart_departure" keeps manualChargeBox hidden and homePowerBox + applySchedBtn visible
+  card.hass = makeChgActiveHass("it", {
+    "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "smart_departure", {
+      options: ["off", "fixed", "smart_departure"],
+    }),
+    "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "04:00 → 08:00 · Ven", {
+      start_time: "04:00",
+      end_time: "08:00",
+      days: [5],
+      window_mode: "smart_departure",
+      effective_action: "enable",
+      plan_reason: "smart_home",
+      synced_with_car: false,
+    }),
+  });
+  assert.equal(manualBox.classList.contains("hidden"), true);
+  assert.equal(homePowerBox.classList.contains("hidden"), false);
+  assert.equal(applySchedBtn.classList.contains("hidden"), false);
+  assert.equal(applySchedBtn.hidden, false);
+  card.disconnectedCallback();
+});
+
+test("Post-send 8s cooldown on A1 + A2: labels, timer expiry, early-unlock, shared keys, car_in_use gating, and B/C exclusion", async () => {
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const origDateNow = Date.now;
+  let fakeNow = Date.parse("2026-12-01T10:00:00.000Z");
+  let nextTimerId = 1;
+  const scheduled = new Map();
+  const clearedIds = [];
+
+  Date.now = () => fakeNow;
+  globalThis.setTimeout = (fn, ms) => {
+    const id = nextTimerId++;
+    scheduled.set(id, { fn, ms });
+    return {
+      id,
+      unref() {},
+      valueOf() { return id; },
+    };
+  };
+  globalThis.clearTimeout = (handle) => {
+    const id = (handle && typeof handle === "object" && "id" in handle) ? handle.id : handle;
+    clearedIds.push(id);
+    scheduled.delete(id);
+  };
+
+  try {
+    const styleCard = createCard({ layout: "compact" }, makeFullHass({}, "it"));
+    assert.ok(styleCard.shadowRoot.querySelector("style").textContent.includes(".ctrl-btn.is-cooldown { opacity: 0.68; cursor: default; }"));
+    styleCard.disconnectedCallback();
+
+    let resolveNext;
+    let rejectNext;
+    const deferCallService = (hass) => {
+      hass.callService = (domain, service, data) => {
+        hass.calls.push({ domain, service, data });
+        return new Promise((res, rej) => {
+          resolveNext = res;
+          rejectNext = rej;
+        });
+      };
+    };
+
+    const makeCooldownHass = (overrides = {}, lang = "it") => {
+      const hass = makeFullHass({
+        "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "smart_departure", {
+          options: ["off", "fixed", "smart_departure"],
+        }),
+        "binary_sensor.lepas_high_voltage_active": makeState("binary_sensor.lepas_high_voltage_active", "off", {
+          car_in_use: false,
+        }),
+        "button.lepas_remote_start": makeState("button.lepas_remote_start", "unknown"),
+        "button.lepas_refresh_full_status": makeState("button.lepas_refresh_full_status", "unknown"),
+        "button.lepas_apply_departure_schedule": makeState("button.lepas_apply_departure_schedule", "unknown"),
+        "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "04:00 → 08:00 · Ven", {
+          window_mode: "smart_departure",
+          effective_action: "enable",
+          plan_reason: "smart_home",
+          synced_with_car: false,
+        }),
+        "sensor.lepas_scheduled_departure": makeState("sensor.lepas_scheduled_departure", "07:30", {
+          attiva: true,
+          orario: "07:30",
+          giorni: [1, 3, 5],
+          synced_with_ha: false,
+          has_pending_changes: true,
+        }),
+        "sensor.lepas_command_result": Object.assign(makeState("sensor.lepas_command_result", "OK"), {
+          last_changed: new Date(fakeNow - 60000).toISOString(),
+        }),
+        ...overrides,
+      }, lang);
+      for (const ent of Object.values(hass.entities)) {
+        ent.config_entry_id = "entry_cd_1";
+      }
+      deferCallService(hass);
+      return hass;
+    };
+
+    // 1. A2 lifecycle: Invio in corso… -> Inviato… (disabled, 8s) -> expires at 8000ms; both wake_car + shared flash_lights
+    const h1 = makeCooldownHass({}, "it");
+    const card = createCard({ layout: "cockpit", default_tab: "charging" }, h1);
+    const root = card.shadowRoot;
+    const dlg = root.querySelector('dialog[data-bind="confirmDialog"]');
+
+    const wakeBtns = root.querySelectorAll('[data-action-id="wake_car"]');
+    assert.equal(wakeBtns.length, 2, "Cockpit mode renders both Overview and Sync wake_car buttons");
+    wakeBtns[0].click();
+    assert.equal(dlg.open, true);
+    root.querySelector('[data-dialog-action="confirm"]').click();
+
+    // Pending state: both wake_car buttons show Invio in corso… and disabled
+    for (const wb of wakeBtns) {
+      assert.equal(wb.classList.contains("is-pending"), true);
+      assert.equal(wb.disabled, true);
+      assert.ok(wb.textContent.includes("Invio in corso…"));
+    }
+
+    resolveNext();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Cooldown state: both wake_car buttons show Inviato…, is-cooldown, disabled
+    for (const wb of wakeBtns) {
+      assert.equal(wb.classList.contains("is-pending"), false);
+      assert.equal(wb.classList.contains("is-cooldown"), true);
+      assert.equal(wb.disabled, true);
+      assert.ok(wb.textContent.includes("Inviato…"));
+    }
+    const callsBeforeBlockedClick = card._hass.calls.length;
+    wakeBtns[1].click();
+    assert.equal(dlg.open, false, "Disabled cooldown button must not open modal");
+    assert.equal(card._hass.calls.length, callsBeforeBlockedClick);
+
+    // At 7999ms still in cooldown; at 8000ms timer expires and unlocks both wake_car buttons
+    fakeNow += 7999;
+    assert.equal(card._isInCooldown("wake_car"), true);
+    fakeNow += 1;
+    const wakeTimerEntry = scheduled.get(card._cooldownTimer.id);
+    assert.equal(wakeTimerEntry.ms, 8000);
+    scheduled.delete(card._cooldownTimer.id);
+    wakeTimerEntry.fn();
+    for (const wb of wakeBtns) {
+      assert.equal(wb.classList.contains("is-cooldown"), false);
+      assert.equal(wb.disabled, false);
+      assert.ok(wb.textContent.includes("Sveglia auto"));
+    }
+
+    // 2. Shared flash_lights cooldown between overview flash_lights and security sec_flash_lights
+    const ovFlash = root.querySelector('[data-panel="overview"] [data-action-id="flash_lights"]');
+    const secFlash = root.querySelector('[data-panel="security"] [data-action-id="sec_flash_lights"]');
+    ovFlash.click();
+    root.querySelector('[data-dialog-action="confirm"]').click();
+    resolveNext();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(ovFlash.classList.contains("is-cooldown"), true);
+    assert.equal(ovFlash.disabled, true);
+    assert.equal(secFlash.classList.contains("is-cooldown"), true);
+    assert.equal(secFlash.disabled, true);
+    assert.ok(secFlash.textContent.includes("Inviato…"));
+
+    // Early-unlock on terminal command_result (ignoring intermediate CMD_WAITING_STATES)
+    const cmdResetTs = new Date(fakeNow).toISOString();
+    card.hass = makeCooldownHass({
+      "sensor.lepas_command_result": Object.assign(makeState("sensor.lepas_command_result", "In attesa"), {
+        last_changed: new Date(fakeNow + 500).toISOString(),
+      }),
+    }, "it");
+    assert.equal(ovFlash.classList.contains("is-cooldown"), true, "Waiting command_result must NOT unlock cooldown");
+    assert.equal(secFlash.disabled, true);
+
+    fakeNow += 1000;
+    card.hass = makeCooldownHass({
+      "sensor.lepas_command_result": Object.assign(makeState("sensor.lepas_command_result", "Comando eseguito ✓"), {
+        last_changed: new Date(fakeNow).toISOString(),
+      }),
+    }, "it");
+    assert.equal(ovFlash.classList.contains("is-cooldown"), false, "Terminal command_result must early-unlock flash_lights");
+    assert.equal(secFlash.classList.contains("is-cooldown"), false, "Terminal command_result must early-unlock sec_flash_lights too");
+    assert.equal(ovFlash.disabled, false);
+    assert.equal(secFlash.disabled, false);
+
+    // 3. Rejection clears cooldown immediately (never enters cooldown on failure)
+    const refreshLocBtn = root.querySelector('[data-action-id="refresh_location"]');
+    refreshLocBtn.click();
+    root.querySelector('[data-dialog-action="confirm"]').click();
+    rejectNext(new Error("Timeout"));
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(refreshLocBtn.classList.contains("is-cooldown"), false);
+    assert.equal(refreshLocBtn.disabled, false);
+
+    // 4. In-flight command_result error prevents entering cooldown on resolve
+    const refreshFullBtn = root.querySelector('[data-action-id="refresh_full"]');
+    refreshFullBtn.click();
+    root.querySelector('[data-dialog-action="confirm"]').click();
+    card._hass.states["sensor.lepas_command_result"] = Object.assign(
+      makeState("sensor.lepas_command_result", "Comando rifiutato dall'auto ⚠️ (codice esito 0)"),
+      { last_changed: new Date(fakeNow + 10).toISOString() }
+    );
+    resolveNext();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(refreshFullBtn.classList.contains("is-cooldown"), false);
+    assert.equal(refreshFullBtn.disabled, false);
+
+    // Reset command_result baseline so Steps 5-6 isolate sync transitions (without cmdResult delta)
+    card.hass = makeCooldownHass({
+      "sensor.lepas_command_result": Object.assign(makeState("sensor.lepas_command_result", "OK"), {
+        last_changed: cmdResetTs,
+      }),
+    }, "it");
+
+    // 5. A1 charge sync early-unlock (wasSynced=false -> true) vs NO 0ms unlock when wasSynced=true
+    const applyChgBtn = root.querySelector('[data-bind="applySchedBtn"]');
+    applyChgBtn.click();
+    root.querySelector('[data-dialog-action="confirm"]').click();
+    assert.ok(applyChgBtn.textContent.includes("Invio in corso…"));
+    resolveNext();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(applyChgBtn.classList.contains("is-cooldown"), true);
+    assert.equal(applyChgBtn.disabled, true);
+    assert.ok(applyChgBtn.textContent.includes("Inviato…"));
+
+    const hSyncedChg = makeCooldownHass({
+      "sensor.lepas_command_result": Object.assign(makeState("sensor.lepas_command_result", "OK"), {
+        last_changed: cmdResetTs,
+      }),
+      "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "04:00 → 08:00 · Ven", {
+        window_mode: "smart_departure",
+        effective_action: "enable",
+        plan_reason: "smart_home",
+        synced_with_car: true,
+      }),
+    }, "it");
+    card.hass = hSyncedChg;
+    assert.equal(applyChgBtn.classList.contains("is-cooldown"), false, "synced_with_car false -> true must early-unlock");
+    assert.equal(applyChgBtn.disabled, false);
+
+    // Now click again when wasSynced === true -> must NOT early-unlock at 0ms
+    applyChgBtn.click();
+    root.querySelector('[data-dialog-action="confirm"]').click();
+    resolveNext();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(applyChgBtn.classList.contains("is-cooldown"), true, "wasSynced=true must NOT early-unlock at 0ms");
+    assert.equal(applyChgBtn.disabled, true);
+    assert.ok(applyChgBtn.textContent.includes("Inviato…"));
+
+    // 6. A1 departure sync early-unlock (wasSynced=false -> synced_with_ha=true & !has_pending_changes)
+    const applyDepBtn = root.querySelector('[data-bind="applyDepBtn"]');
+    applyDepBtn.click();
+    root.querySelector('[data-dialog-action="confirm"]').click();
+    resolveNext();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(applyDepBtn.classList.contains("is-cooldown"), true);
+    assert.equal(applyDepBtn.disabled, true);
+
+    const hSyncedDep = makeCooldownHass({
+      "sensor.lepas_command_result": Object.assign(makeState("sensor.lepas_command_result", "OK"), {
+        last_changed: cmdResetTs,
+      }),
+      "sensor.lepas_scheduled_departure": makeState("sensor.lepas_scheduled_departure", "07:30", {
+        attiva: true,
+        orario: "07:30",
+        giorni: [1, 3, 5],
+        synced_with_ha: true,
+        has_pending_changes: false,
+      }),
+    }, "it");
+    card.hass = hSyncedDep;
+    assert.equal(applyDepBtn.classList.contains("is-cooldown"), false, "synced_with_ha true && !has_pending_changes must early-unlock");
+    assert.equal(applyDepBtn.disabled, false);
+
+    // 7. Gated A2 + car_in_use: true -> false preserves active cooldown until 8s expiry (AB-LEP-014/016)
+    const ventWinBtn = root.querySelector('[data-bind="ventWinBtn"]');
+    const locateBtn = root.querySelector('[data-panel="security"] [data-action-id="locate_gps"]');
+    const ventSunBtn = root.querySelector('[data-bind="ventSunBtn"]');
+    const remoteStartBtn = root.querySelector('[data-bind="remoteStartBtn"]');
+    assert.ok(ventWinBtn && locateBtn && ventSunBtn && remoteStartBtn);
+
+    ventWinBtn.click();
+    root.querySelector('[data-dialog-action="confirm"]').click();
+    resolveNext();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(ventWinBtn.classList.contains("is-cooldown"), true);
+    assert.equal(ventWinBtn.disabled, true);
+
+    const hInUse = makeCooldownHass({
+      "sensor.lepas_command_result": Object.assign(makeState("sensor.lepas_command_result", "OK"), {
+        last_changed: cmdResetTs,
+      }),
+      "climate.lepas_climate": makeState("climate.lepas_climate", "off", {
+        temperature: 21.0, min_temp: 16, max_temp: 30, target_temperature_step: 0.5, hvac_modes: ["off", "heat_cool"],
+        car_in_use: true,
+      }),
+      "binary_sensor.lepas_high_voltage_active": makeState("binary_sensor.lepas_high_voltage_active", "on", {
+        car_in_use: true,
+      }),
+    }, "it");
+    card.hass = hInUse;
+    assert.equal(ventWinBtn.disabled, true);
+    assert.equal(ventWinBtn.classList.contains("is-car-in-use"), true);
+    assert.equal(wakeBtns[0].classList.contains("is-car-in-use"), false, "wake_car must stay exempt from car_in_use");
+
+    const hParked = makeCooldownHass({
+      "sensor.lepas_command_result": Object.assign(makeState("sensor.lepas_command_result", "OK"), {
+        last_changed: cmdResetTs,
+      }),
+      "climate.lepas_climate": makeState("climate.lepas_climate", "off", {
+        temperature: 21.0, min_temp: 16, max_temp: 30, target_temperature_step: 0.5, hvac_modes: ["off", "heat_cool"],
+        car_in_use: false,
+      }),
+      "binary_sensor.lepas_high_voltage_active": makeState("binary_sensor.lepas_high_voltage_active", "off", {
+        car_in_use: false,
+      }),
+    }, "it");
+    card.hass = hParked;
+    assert.equal(ventWinBtn.classList.contains("is-car-in-use"), false);
+    assert.equal(ventWinBtn.classList.contains("is-cooldown"), true);
+    assert.equal(ventWinBtn.disabled, true, "car_in_use true -> false must keep active cooldown disabled");
+
+    // 8. Category B & C controls NEVER show Invio in corso… or Inviato… cooldown
+    const chgToggleBtn = root.querySelector('[data-bind="chgToggleBtn"]');
+    const cliToggleBtn = root.querySelector('[data-bind="climateToggleBtn"]');
+    chgToggleBtn.click();
+    assert.equal(chgToggleBtn.classList.contains("is-pending"), true);
+    assert.equal(chgToggleBtn.textContent.includes("Invio in corso…"), false);
+    resolveNext();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(chgToggleBtn.classList.contains("is-cooldown"), false);
+    assert.equal(chgToggleBtn.disabled, false);
+    assert.equal(chgToggleBtn.textContent.includes("Inviato…"), false);
+
+    cliToggleBtn.click();
+    assert.equal(cliToggleBtn.classList.contains("is-pending"), true);
+    assert.equal(cliToggleBtn.textContent.includes("Invio in corso…"), false);
+    resolveNext();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(cliToggleBtn.classList.contains("is-cooldown"), false);
+    assert.equal(cliToggleBtn.disabled, false);
+
+    // 9. disconnectedCallback() clears active _cooldownTimer and _cooldowns
+    assert.ok(card._cooldownTimer != null);
+    const activeCdId = card._cooldownTimer.id;
+    card.disconnectedCallback();
+    assert.ok(clearedIds.includes(activeCdId));
+    assert.equal(card._cooldownTimer, null);
+    assert.deepEqual(card._cooldowns, {});
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+    Date.now = origDateNow;
+  }
+});
+

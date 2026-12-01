@@ -348,6 +348,7 @@ def resolve_desired_charge_schedule(
     power_source: str,
     charge_kind: str,
     step_minutes: int = CHARGE_DURATION_STEP_MINUTES,
+    allow_reschedule_while_charging: bool = False,
 ) -> DesiredChargePlan:
     """Resolve the desired charging schedule from mode, home presence, SoC, and departures."""
     kind = "dc" if charge_kind == "dc" else "ac"
@@ -443,6 +444,13 @@ def resolve_desired_charge_schedule(
             return _plan(
                 action="noop",
                 reason="already_charged",
+                target_key=occ.key,
+                quick_override_active=quick_override_active,
+            )
+        if cs_val == 1.0 and not allow_reschedule_while_charging:
+            return _plan(
+                action="noop",
+                reason="charging_active",
                 target_key=occ.key,
                 quick_override_active=quick_override_active,
             )

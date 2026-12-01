@@ -2026,7 +2026,12 @@ class LepasCoordinator(DataUpdateCoordinator):
         charge_state = int(cs_raw) if cs_raw is not None else None
         return at_home, plugged, charge_kind, soc_raw, degraded, charge_state
 
-    def evaluate_charge_plan(self, now: datetime | None = None) -> DesiredChargePlan:
+    def evaluate_charge_plan(
+        self,
+        now: datetime | None = None,
+        *,
+        allow_reschedule_while_charging: bool = False,
+    ) -> DesiredChargePlan:
         """Evaluate desired charge schedule without waking the vehicle."""
         ref_now = now if now is not None else dt_util.now()
         at_home, plugged, charge_kind, soc_raw, degraded, charge_state = (
@@ -2061,8 +2066,10 @@ class LepasCoordinator(DataUpdateCoordinator):
             power_kw=effective_kw,
             power_source=power_source,
             charge_kind=charge_kind,
+            allow_reschedule_while_charging=allow_reschedule_while_charging,
         )
-        self._last_desired_charge_plan = plan
+        if not allow_reschedule_while_charging:
+            self._last_desired_charge_plan = plan
         return plan
 
     async def _async_sync_charge_desired(
@@ -2094,7 +2101,26 @@ class LepasCoordinator(DataUpdateCoordinator):
             return False
         ref_now = now if now is not None else dt_util.now()
         _, _, _, _, _, charge_state = self._charge_telemetry_context()
-        plan = self.evaluate_charge_plan(ref_now)
+        car_sched_on = self._car_charge_schedule_is_on()
+        last_is_disable = (
+            isinstance(self._last_synced_charge_sig, tuple)
+            and self._last_synced_charge_sig[0] == "disable"
+        )
+        is_charging_now = (
+            not isinstance(charge_state, bool)
+            and _safe_float(charge_state) == 1.0
+        )
+        allow_resched_charging = is_charging_now and (
+            force
+            or (
+                trigger == "plug_in_home"
+                and (car_sched_on is False or last_is_disable)
+            )
+        )
+        plan = self.evaluate_charge_plan(
+            ref_now,
+            allow_reschedule_while_charging=allow_resched_charging,
+        )
 
         if (
             self._charge_window_mode == "smart_departure"
@@ -2111,12 +2137,7 @@ class LepasCoordinator(DataUpdateCoordinator):
         if plan.action == "noop":
             return False
 
-        car_sched_on = self._car_charge_schedule_is_on()
-        last_is_disable = (
-            isinstance(self._last_synced_charge_sig, tuple)
-            and self._last_synced_charge_sig[0] == "disable"
-        )
-        if charge_state == 1 and not force:
+        if is_charging_now and not force:
             allow_post_bypass_plugin = (
                 trigger == "plug_in_home"
                 and plan.action == "enable"
@@ -2357,7 +2378,10 @@ class LepasCoordinator(DataUpdateCoordinator):
             return
 
         now = dt_util.now()
-        eval_plan = self.evaluate_charge_plan(now)
+        eval_plan = self.evaluate_charge_plan(
+            now,
+            allow_reschedule_while_charging=not has_override,
+        )
         if (
             not has_override
             and eval_plan.action == "enable"

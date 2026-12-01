@@ -11,7 +11,7 @@
  *   - No top-level ES module import/export (passes CJS syntax checks and HA module loading)
  */
 (function () {
-  var CARD_VERSION = "1.36.1";
+  var CARD_VERSION = "1.36.2";
   var _socGradSeq = 0;
   var VALID_COLORS = ["grey", "teal", "violet", "black", "white"];
   var VALID_LAYOUTS = ["auto", "compact", "cockpit"];
@@ -96,13 +96,13 @@
   };
 
   var HERO_IMAGES = {
-    grey: "/lepas_card/lepas-hero-grey.png?v=1.36.1",
-    teal: "/lepas_card/lepas-hero-teal.png?v=1.36.1",
-    violet: "/lepas_card/lepas-hero-violet.png?v=1.36.1",
-    black: "/lepas_card/lepas-hero-black.png?v=1.36.1",
-    white: "/lepas_card/lepas-hero-white.png?v=1.36.1",
+    grey: "/lepas_card/lepas-hero-grey.png?v=1.36.2",
+    teal: "/lepas_card/lepas-hero-teal.png?v=1.36.2",
+    violet: "/lepas_card/lepas-hero-violet.png?v=1.36.2",
+    black: "/lepas_card/lepas-hero-black.png?v=1.36.2",
+    white: "/lepas_card/lepas-hero-white.png?v=1.36.2",
   };
-  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.36.1";
+  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.36.2";
 
   var CONFIRM_ACTIONS = Object.freeze({
     wake_car: true,
@@ -130,6 +130,22 @@
 
   var CMD_SUCCESS_TTL_MS = 5 * 60 * 1000;
   var OPTIMISTIC_TTL_MS = 10000;
+  var COOLDOWN_MS = 8000;
+  var COOLDOWN_KEYS = {
+    apply_charging_schedule: "charge",
+    apply_departure_schedule: "departure",
+    disable_departure_schedule: "departure",
+    quick_apply_departure_schedule: "departure",
+    quick_disable_departure_schedule: "departure",
+    wake_car: "action",
+    refresh_location: "action",
+    refresh_full: "action",
+    locate_gps: "action",
+    flash_lights: "action",
+    vent_windows: "action",
+    vent_sunroof: "action",
+    remote_start: "action",
+  };
   var CMD_WAITING_STATES = ["in attesa", "waiting", "wachten"];
   var CMD_ERROR_PATTERNS = [
     "❌",
@@ -242,6 +258,9 @@
       applySchedule: "Applica piano",
       synced: "Sincronizzato",
       pendingSync: "Da sincronizzare",
+      chargingActiveBadge: "In ricarica",
+      btnSending: "Invio in corso…",
+      btnSent: "Inviato…",
       daysFallback2131: "Ripiego tutti i giorni (permesso 2131)",
       departures: "Partenze programmate",
       departureStatus: "Stato",
@@ -301,6 +320,7 @@
       powerSourceAutoFallback: "Auto (base)",
       followDepartureTitle: "Avvio automatico per partenza",
       noDeparturePlanned: "Nessuna partenza attiva: abilita un giorno in Partenze.",
+      smartChargingActive: "Ricarica già in corso",
       smartAlreadyCharged: "Batteria già carica",
       smartLatePlugIn: "Ricarica immediata (partenza vicina)",
       smartAwayBypass: "Fuori casa: ricarica immediata",
@@ -477,6 +497,9 @@
       applySchedule: "Apply schedule",
       synced: "Synced",
       pendingSync: "Pending sync",
+      chargingActiveBadge: "Charging",
+      btnSending: "Sending…",
+      btnSent: "Sent…",
       daysFallback2131: "All-days fallback (permission 2131)",
       departures: "Scheduled departures",
       departureStatus: "Status",
@@ -536,6 +559,7 @@
       powerSourceAutoFallback: "Auto (fallback)",
       followDepartureTitle: "Auto-start before departure",
       noDeparturePlanned: "No active departure: enable a day in Departures.",
+      smartChargingActive: "Charging in progress",
       smartAlreadyCharged: "Battery already charged",
       smartLatePlugIn: "Immediate charging (departure soon)",
       smartAwayBypass: "Away from home: immediate charging",
@@ -712,6 +736,9 @@
       applySchedule: "Schema toepassen",
       synced: "Gesynchroniseerd",
       pendingSync: "Wacht op sync",
+      chargingActiveBadge: "Opladen",
+      btnSending: "Verzenden…",
+      btnSent: "Verzonden…",
       daysFallback2131: "Alle dagen (permissie 2131)",
       departures: "Gepland vertrek",
       departureStatus: "Status",
@@ -771,6 +798,7 @@
       powerSourceAutoFallback: "Auto (basis)",
       followDepartureTitle: "Automatische start voor vertrek",
       noDeparturePlanned: "Geen actief vertrek: schakel een dag in bij Vertrek.",
+      smartChargingActive: "Laden al actief",
       smartAlreadyCharged: "Accu al vol",
       smartLatePlugIn: "Direct laden (vertrek dichtbij)",
       smartAwayBypass: "Niet thuis: direct laden",
@@ -1097,6 +1125,10 @@
       return makeEmpty(t.timelineImmediateIdle || "—");
     }
     if (winMode === "smart_departure" && effectiveAction !== "enable") {
+      if (planReason === "charging_active") {
+        if (liveDurMin !== null) return makeLive();
+        return makeEmpty(t.smartChargingActive || "—");
+      }
       if (planReason === "already_charged") return makeEmpty(t.smartAlreadyCharged || "—");
       if (planReason === "unknown_location") return makeEmpty(t.smartUnknownLocation || "—");
       return makeEmpty(t.timelineNoWindow || "—");
@@ -2241,6 +2273,7 @@
       ".ctrl-btn:hover { background: var(--lp-elevated-hover); border-color: var(--lp-border-strong); }",
       ".ctrl-btn:disabled { opacity: 0.55; cursor: not-allowed; }",
       ".ctrl-btn.is-pending { opacity: 0.58; cursor: wait; }",
+      ".ctrl-btn.is-cooldown { opacity: 0.68; cursor: default; }",
       ".ctrl-btn.is-primary { background: #262B34; color: var(--lp-text); border-color: rgba(52, 211, 153, 0.55); }",
       ".ctrl-btn.is-primary:hover { background: #2A313D; border-color: var(--lp-emerald); }",
       ".ctrl-btn.is-emerald { border-color: rgba(52, 211, 153, 0.45); color: var(--lp-emerald); background: rgba(52, 211, 153, 0.12); }",
@@ -2874,6 +2907,8 @@
       this._statsOutsidePress = false;
       this._boundStatsDialog = null;
       this._cmdTtlTimer = null;
+      this._cooldowns = {};
+      this._cooldownTimer = null;
       this._renderedCliDurKey = "";
       this._renderedDepCliDurKey = "";
       this._renderedQuickDepCliDurKey = "";
@@ -2954,6 +2989,8 @@
     disconnectedCallback() {
       this._clearCmdTtlTimer();
       this._clearOptimisticTimer();
+      this._clearCooldownTimer();
+      this._cooldowns = {};
       this._optimisticChargeWindowMode = null;
       this._optimisticHomePowerAuto = null;
       this._optimisticChargeDays = null;
@@ -2972,6 +3009,98 @@
       if (this._cmdTtlTimer != null) {
         clearTimeout(this._cmdTtlTimer);
         this._cmdTtlTimer = null;
+      }
+    }
+
+    _isInCooldown(key) {
+      if (!key || !this._cooldowns || !Object.prototype.hasOwnProperty.call(this._cooldowns, key)) {
+        return false;
+      }
+      var entry = this._cooldowns[key];
+      if (!entry || !Number.isFinite(entry.until)) return false;
+      return Date.now() < entry.until;
+    }
+
+    _clearCooldownTimer() {
+      if (this._cooldownTimer != null) {
+        clearTimeout(this._cooldownTimer);
+        this._cooldownTimer = null;
+      }
+    }
+
+    _armCooldownTimer() {
+      this._clearCooldownTimer();
+      if (this.isConnected === false) return;
+      var keys = Object.keys(this._cooldowns);
+      var now = Date.now();
+      var minRem = null;
+      for (var i = 0; i < keys.length; i += 1) {
+        var entry = this._cooldowns[keys[i]];
+        if (!entry || !Number.isFinite(entry.until)) continue;
+        var rem = Math.max(1, entry.until - now);
+        if (minRem === null || rem < minRem) minRem = rem;
+      }
+      if (minRem === null) return;
+      var self = this;
+      var timer = setTimeout(function () {
+        self._cooldownTimer = null;
+        var checkNow = Date.now();
+        var curKeys = Object.keys(self._cooldowns);
+        var expiredAny = false;
+        var hasActive = false;
+        for (var j = 0; j < curKeys.length; j += 1) {
+          var k = curKeys[j];
+          var cur = self._cooldowns[k];
+          if (!cur || !Number.isFinite(cur.until) || checkNow >= cur.until) {
+            delete self._cooldowns[k];
+            expiredAny = true;
+          } else {
+            hasActive = true;
+          }
+        }
+        if (hasActive) self._armCooldownTimer();
+        if (expiredAny && self._hass && self.isConnected !== false) {
+          self._render(self._hass);
+        }
+      }, minRem);
+      if (timer && typeof timer.unref === "function") timer.unref();
+      this._cooldownTimer = timer;
+    }
+
+    _pruneCooldowns(nowMs, cmdStateAlive, lang, schedWinAlive, swAttrs, isSynced, hasPending) {
+      var keys = Object.keys(this._cooldowns);
+      if (!keys.length) {
+        this._clearCooldownTimer();
+        return;
+      }
+      var curCmdChanged = cmdStateAlive ? (cmdStateAlive.last_changed || cmdStateAlive.last_updated || null) : null;
+      var curCmdState = cmdStateAlive ? cmdStateAlive.state : null;
+      var termOutcome = cmdStateAlive ? formatCommandOutcome(cmdStateAlive, null, lang, nowMs) : null;
+      var hasRemaining = false;
+      for (var i = 0; i < keys.length; i += 1) {
+        var key = keys[i];
+        var entry = this._cooldowns[key];
+        if (!entry || !Number.isFinite(entry.until) || nowMs >= entry.until) {
+          delete this._cooldowns[key];
+          continue;
+        }
+        var cmdChanged = Boolean(
+          cmdStateAlive &&
+          (curCmdChanged !== entry.baseCmdChanged || curCmdState !== entry.baseCmdState)
+        );
+        var unlockByCmd = cmdChanged && termOutcome !== null;
+        var unlockByChargeSync = entry.syncType === "charge" && !entry.wasSynced && schedWinAlive && swAttrs.synced_with_car === true;
+        var unlockByDepSync = entry.syncType === "departure" && !entry.wasSynced && isSynced === true && !hasPending;
+        if (unlockByCmd || unlockByChargeSync || unlockByDepSync) {
+          delete this._cooldowns[key];
+        } else {
+          hasRemaining = true;
+        }
+      }
+      if (hasRemaining) {
+        this._armCooldownTimer();
+      } else {
+        this._clearCooldownTimer();
       }
     }
 
@@ -3679,11 +3808,33 @@
       var self = this;
       var lang = getLang(this._hass);
       var t = getTexts(lang);
-      var startCmdEnt = this._findDomain(this._collect(this._hass), "sensor", "command_result");
+      var startItems = this._collect(this._hass);
+      var startCmdEnt = this._findDomain(startItems, "sensor", "command_result");
       var cmdEntityId = startCmdEnt ? startCmdEnt.id : "sensor.lepas_command_result";
       var startCur = (this._hass.states && this._hass.states[cmdEntityId]) || (startCmdEnt && startCmdEnt.s) || null;
       var startChanged = startCur ? (startCur.last_changed || startCur.last_updated || null) : null;
       var startStateVal = startCur ? startCur.state : null;
+      var cooldownType = Object.prototype.hasOwnProperty.call(COOLDOWN_KEYS, pendingKey)
+        ? COOLDOWN_KEYS[pendingKey]
+        : null;
+      var wasSynced = false;
+      if (cooldownType === "charge") {
+        var startSchedWin = this._findDomain(startItems, "sensor", "scheduled_charging_window");
+        wasSynced = Boolean(
+          startSchedWin && startSchedWin.s && !this._dead(startSchedWin.s) &&
+          startSchedWin.s.attributes && startSchedWin.s.attributes.synced_with_car === true
+        );
+      } else if (cooldownType === "departure") {
+        var startSchedDep = this._findDomain(startItems, "sensor", "scheduled_departure", "partenza_programmata");
+        wasSynced = Boolean(
+          startSchedDep && startSchedDep.s && !this._dead(startSchedDep.s) &&
+          startSchedDep.s.attributes && startSchedDep.s.attributes.synced_with_ha === true &&
+          !startSchedDep.s.attributes.has_pending_changes
+        );
+      }
+      if (cooldownType) {
+        delete this._cooldowns[pendingKey];
+      }
       this._errorMsg = null;
       this._pendingKeys.add(pendingKey);
       this._render(this._hass);
@@ -3697,19 +3848,38 @@
             var resolvedId = endCmdEnt ? endCmdEnt.id : cmdEntityId;
             var curState = (self._hass && self._hass.states && self._hass.states[resolvedId]) || (endCmdEnt && endCmdEnt.s) || null;
             var curChanged = curState ? (curState.last_changed || curState.last_updated || null) : null;
-            var curOutcome = (curState && (curChanged !== startChanged || curState.state !== startStateVal))
+            var curStateVal = curState ? curState.state : null;
+            var curOutcome = (curState && (curChanged !== startChanged || curStateVal !== startStateVal))
               ? formatCommandOutcome(curState, null, endLang, Date.now())
               : null;
             if (curOutcome && curOutcome.ok === false) {
               // Avoid overwriting a newer MQTT failure that arrived while callService was in flight.
               self._lastCmdFeedback = null;
+              if (cooldownType) {
+                delete self._cooldowns[pendingKey];
+                self._armCooldownTimer();
+              }
             } else {
               self._lastCmdFeedback = { ok: true, ts: Date.now() };
+              if (cooldownType) {
+                self._cooldowns[pendingKey] = {
+                  until: Date.now() + COOLDOWN_MS,
+                  baseCmdChanged: curChanged,
+                  baseCmdState: curStateVal,
+                  syncType: cooldownType,
+                  wasSynced: wasSynced,
+                };
+                self._armCooldownTimer();
+              }
             }
             if (self._hass) self._render(self._hass);
           },
           function (err) {
             self._pendingKeys.delete(pendingKey);
+            if (cooldownType) {
+              delete self._cooldowns[pendingKey];
+              self._armCooldownTimer();
+            }
             self._errorMsg = (err && err.message) ? String(err.message) : t.commandFailed;
             self._lastCmdFeedback = { ok: false, ts: Date.now() };
             if (typeof onFail === "function") onFail(err);
@@ -3718,6 +3888,10 @@
         );
       } catch (syncErr) {
         this._pendingKeys.delete(pendingKey);
+        if (cooldownType) {
+          delete this._cooldowns[pendingKey];
+          self._armCooldownTimer();
+        }
         this._errorMsg = (syncErr && syncErr.message) ? String(syncErr.message) : t.commandFailed;
         this._lastCmdFeedback = { ok: false, ts: Date.now() };
         if (typeof onFail === "function") onFail(syncErr);
@@ -4938,7 +5112,7 @@
           "</div>" +
           homePowerHtml +
           '<span class="badge is-amber hidden" data-bind="fallback2131Badge">' + self._h(t.daysFallback2131) + "</span>" +
-          (ctx.applySchedBtn ? '<button type="button" class="ctrl-btn is-primary" data-action-id="apply_charging_schedule" data-confirm-key="apply_charging_schedule">' + svgIcon("check", "btn-ico") + "<span>" + self._h(t.applySchedule) + "</span></button>" : "") +
+          (ctx.applySchedBtn ? '<button type="button" class="ctrl-btn is-primary" data-action-id="apply_charging_schedule" data-confirm-key="apply_charging_schedule" data-bind="applySchedBtn">' + svgIcon("check", "btn-ico") + "<span>" + self._h(t.applySchedule) + "</span></button>" : "") +
         "</div>"
       ) : "";
 
@@ -5342,16 +5516,25 @@
       var ico = iconName || (btn.getAttribute ? btn.getAttribute("data-icon") : "") || "";
       if (iconName) btn.setAttribute("data-icon", iconName);
       var isPending = this._pendingKeys.has(confirmKey);
+      var isCooldown = !isPending && this._isInCooldown(confirmKey);
+      var hasCooldownCfg = Object.prototype.hasOwnProperty.call(COOLDOWN_KEYS, confirmKey);
+      var displayLabel = label;
+      if (isPending && hasCooldownCfg) {
+        displayLabel = (t && t.btnSending) ? t.btnSending : label;
+      } else if (isCooldown) {
+        displayLabel = (t && t.btnSent) ? t.btnSent : label;
+      }
 
-      btn.classList.remove("is-primary", "is-emerald", "is-glacier", "is-amber", "is-pending");
+      btn.classList.remove("is-primary", "is-emerald", "is-glacier", "is-amber", "is-pending", "is-cooldown");
       if (variantClass) btn.classList.add(variantClass);
       if (isPending) btn.classList.add("is-pending");
-      btn.disabled = isPending;
+      else if (isCooldown) btn.classList.add("is-cooldown");
+      btn.disabled = isPending || isCooldown;
 
-      var sig = ico + "|" + label;
+      var sig = ico + "|" + displayLabel;
       if (btn.getAttribute("data-btn-sig") !== sig) {
         btn.setAttribute("data-btn-sig", sig);
-        btn.innerHTML = (ico ? svgIcon(ico, "btn-ico") : "") + "<span>" + this._h(label) + "</span>";
+        btn.innerHTML = (ico ? svgIcon(ico, "btn-ico") : "") + "<span>" + this._h(displayLabel) + "</span>";
       }
     }
 
@@ -5416,6 +5599,18 @@
       if (!root) return;
       var t = vm.t;
       var self = this;
+
+      var nowMs = Date.now();
+      var cmdStateAlive = (vm.cmdResult && !this._dead(vm.cmdResult.s)) ? vm.cmdResult.s : null;
+      var schedWinAlive = Boolean(vm.schedWindow && vm.schedWindow.s && !this._dead(vm.schedWindow.s));
+      var swAttrs = (vm.schedWindow && vm.schedWindow.s && vm.schedWindow.s.attributes) ? vm.schedWindow.s.attributes : {};
+      var sdRawAttrs = (vm.schedDep && vm.schedDep.s && !this._dead(vm.schedDep.s) && vm.schedDep.s.attributes)
+        ? vm.schedDep.s.attributes
+        : {};
+      var hasPending = typeof sdRawAttrs.has_pending_changes === "boolean" ? sdRawAttrs.has_pending_changes : null;
+      var isSynced = typeof sdRawAttrs.synced_with_ha === "boolean" ? sdRawAttrs.synced_with_ha : null;
+
+      this._pruneCooldowns(nowMs, cmdStateAlive, vm.lang, schedWinAlive, swAttrs, isSynced, hasPending);
 
       var haCard = root.querySelector("ha-card");
       if (haCard) haCard.setAttribute("data-layout", vm.cfg.layout);
@@ -5804,6 +5999,16 @@
         );
       }
 
+      var wakeBtns = root.querySelectorAll('[data-action-id="wake_car"]');
+      for (var wbi = 0; wbi < wakeBtns.length; wbi += 1) {
+        this._applyBtnState(wakeBtns[wbi], t.wakeCar, "wake_car", "wake_car", "", t, "wake");
+      }
+      this._applyBtnState(root.querySelector('[data-action-id="refresh_location"]'), t.refreshLoc, "refresh_location", "refresh_location", "", t, "refresh");
+      this._applyBtnState(root.querySelector('[data-action-id="refresh_full"]'), t.refreshFull, "refresh_full", "refresh_full", "", t, "refresh");
+      this._applyBtnState(root.querySelector('[data-panel="overview"] [data-action-id="flash_lights"]'), t.flashLights, "flash_lights", "flash_lights", "", t, "lights");
+      this._applyBtnState(root.querySelector('[data-panel="security"] [data-action-id="sec_flash_lights"]'), t.flashLights, "sec_flash_lights", "flash_lights", "", t, "lights");
+      this._applyBtnState(root.querySelector('[data-panel="security"] [data-action-id="locate_gps"]'), t.locateGps, "locate_gps", "locate_gps", "", t, "gps");
+
       var secCarInUseBanner = root.querySelector('[data-bind="secCarInUseBanner"]');
       if (secCarInUseBanner) {
         secCarInUseBanner.textContent = t.carInUseBanner;
@@ -5815,8 +6020,11 @@
         if (!el) return;
         var key = primaryKey || el.getAttribute("data-confirm-key") || "";
         var altKey = altMap && key ? altMap[key] : null;
-        var pending = Boolean((key && self._pendingKeys.has(key)) || (altKey && self._pendingKeys.has(altKey)));
-        applyCarInUseState(el, isWide, pending);
+        var busy = Boolean(
+          (key && (self._pendingKeys.has(key) || self._isInCooldown(key))) ||
+          (altKey && (self._pendingKeys.has(altKey) || self._isInCooldown(altKey)))
+        );
+        applyCarInUseState(el, isWide, busy);
       };
       var lockPendingKey = vm.lock ? ((vm.lock.s && vm.lock.s.state === "locked") ? "unlock" : "lock_now") : null;
       var trunkPendingKey = vm.trunk ? ((vm.trunk.s && vm.trunk.s.state === "closed") ? "trunk_open" : "trunk_close") : null;
@@ -5847,8 +6055,6 @@
           ? t.updated + ": " + formatTimestamp(vm.carUpdated.s.state, vm.lang)
           : t.updated + ": —";
       }
-      var nowMs = Date.now();
-      var cmdStateAlive = (vm.cmdResult && !this._dead(vm.cmdResult.s)) ? vm.cmdResult.s : null;
       var outcome = formatCommandOutcome(cmdStateAlive, this._lastCmdFeedback, vm.lang, nowMs);
       var cmdBadge = root.querySelector('[data-bind="cmdResultBadge"]');
       if (cmdBadge) {
@@ -6005,12 +6211,15 @@
         this._applyBtnState(schedToggleBtn, t.scheduledCharging + ": " + (scOn ? t.on : t.off), "scheduled_charging_toggle", "scheduled_charging_toggle", scOn ? "is-emerald" : "", t, "calendar");
       }
 
-      var schedWinAlive = Boolean(vm.schedWindow && vm.schedWindow.s && !this._dead(vm.schedWindow.s));
-      var swAttrs = (vm.schedWindow && vm.schedWindow.s && vm.schedWindow.s.attributes) ? vm.schedWindow.s.attributes : {};
+      var fb2131 = root.querySelector('[data-bind="fallback2131Badge"]');
       if (vm.schedWindow && vm.schedWindow.s) {
         var syncBadge = root.querySelector('[data-bind="schedSyncBadge"]');
         if (syncBadge) {
-          if (swAttrs.synced_with_car === true || swAttrs.synced_with_car === false) {
+          if (schedWinAlive && swAttrs.plan_reason === "charging_active") {
+            syncBadge.classList.remove("hidden", "is-amber");
+            syncBadge.classList.add("is-emerald");
+            syncBadge.textContent = t.chargingActiveBadge;
+          } else if (swAttrs.synced_with_car === true || swAttrs.synced_with_car === false) {
             syncBadge.classList.remove("hidden");
             syncBadge.classList.toggle("is-emerald", swAttrs.synced_with_car === true);
             syncBadge.classList.toggle("is-amber", swAttrs.synced_with_car === false);
@@ -6019,7 +6228,6 @@
             syncBadge.classList.add("hidden");
           }
         }
-        var fb2131 = root.querySelector('[data-bind="fallback2131Badge"]');
         if (fb2131) {
           var isAllSeven = Array.isArray(swAttrs.days) && swAttrs.days.length === 7;
           var selectedNotAll = vm.chgDays && vm.chgDays.s && vm.chgDays.s.state !== "all_days";
@@ -6063,6 +6271,8 @@
       // Window mode selector (Phase 2 select) or legacy sync_charge_to_departure fallback
       var manualBox = root.querySelector('[data-bind="manualChargeBox"]');
       var depBox = root.querySelector('[data-bind="departureChargeBox"]');
+      var homePowerBox = root.querySelector('[data-bind="homePowerBox"]');
+      var isOffMode = false;
       var resolvedWinMode = "";
       if (vm.chargeWindowMode) {
         this._syncChargeState = null;
@@ -6094,9 +6304,12 @@
           cwmBtns[cwi].setAttribute("aria-pressed", cwActive ? "true" : "false");
         }
         var isSmartMode = curWinMode === "smart_departure";
+        isOffMode = curWinMode === "off";
         var showDepPreview = isSmartMode || showQuick;
-        if (manualBox) manualBox.classList.toggle("hidden", isSmartMode);
+        if (manualBox) manualBox.classList.toggle("hidden", isSmartMode || isOffMode);
         if (depBox) depBox.classList.toggle("hidden", !showDepPreview);
+        if (homePowerBox) homePowerBox.classList.toggle("hidden", isOffMode);
+        if (fb2131 && isOffMode) fb2131.classList.add("hidden");
       } else {
         this._optimisticChargeWindowMode = null;
         this._chargeWindowModeState = null;
@@ -6115,6 +6328,25 @@
         }
         if (manualBox) manualBox.classList.toggle("hidden", isDepMode);
         if (depBox) depBox.classList.toggle("hidden", !isDepMode);
+      }
+      var applySchedBtnEl = root.querySelector('[data-bind="applySchedBtn"]');
+      if (applySchedBtnEl) {
+        var isChgActivePlan = Boolean(schedWinAlive && swAttrs.plan_reason === "charging_active");
+        var isChgSynced = Boolean(schedWinAlive && swAttrs.synced_with_car === true);
+        applySchedBtnEl.classList.toggle("hidden", isOffMode);
+        applySchedBtnEl.hidden = isOffMode;
+        this._applyBtnState(
+          applySchedBtnEl,
+          t.applySchedule,
+          "apply_charging_schedule",
+          "apply_charging_schedule",
+          (isChgSynced || isChgActivePlan) ? "" : "is-primary",
+          t,
+          "check"
+        );
+        if (isChgActivePlan) {
+          applySchedBtnEl.disabled = true;
+        }
       }
       if (vm.schedWindow && vm.schedWindow.s) {
         var wrapEl = root.querySelector('[data-bind="timelineWrap"]');
@@ -6160,6 +6392,7 @@
           depChargeStartEl.textContent = t.chargeStartHint + ": " + pStartChg + nextDepSuffix;
         } else if (hasNextDep) {
           var reasonMap = {
+            charging_active: t.smartChargingActive,
             already_charged: t.smartAlreadyCharged,
             late_plug_in: t.smartLatePlugIn,
             away_bypass: t.smartAwayBypass,
@@ -6317,11 +6550,6 @@
       // Departures & Quick Departure
       var carActive = Boolean(vm.carActive);
       var haHasActiveDep = Boolean(vm.haHasActiveDep);
-      var sdRawAttrs = (vm.schedDep && vm.schedDep.s && !this._dead(vm.schedDep.s) && vm.schedDep.s.attributes)
-        ? vm.schedDep.s.attributes
-        : {};
-      var hasPending = typeof sdRawAttrs.has_pending_changes === "boolean" ? sdRawAttrs.has_pending_changes : null;
-      var isSynced = typeof sdRawAttrs.synced_with_ha === "boolean" ? sdRawAttrs.synced_with_ha : null;
 
       var nextDepVal = vm.nextDep ? (this._dead(vm.nextDep.s) ? "—" : vm.nextDep.s.state) : null;
       var nextDepEl = root.querySelector('[data-bind="nextDepText"]');

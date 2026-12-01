@@ -785,7 +785,11 @@ class LepasScheduledChargeSwitch(LepasOptimisticMixin, LepasEntity, SwitchEntity
             and callable(getattr(self.coordinator, "evaluate_charge_plan", None))
             and callable(getattr(self.coordinator, "build_charge_appoint_plan", None))
         ):
-            eval_plan = self.coordinator.evaluate_charge_plan()
+            eval_fn = getattr(self.coordinator, "evaluate_charge_plan", None)
+            try:
+                eval_plan = eval_fn(allow_reschedule_while_charging=True)
+            except TypeError:
+                eval_plan = eval_fn()
             if (
                 eval_plan.action == "enable"
                 and eval_plan.start_minutes is not None

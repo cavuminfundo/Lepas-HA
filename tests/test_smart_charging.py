@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
+import fixtures as FX
 import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.lepas.const import CONF_VIN, DOMAIN
+from custom_components.lepas.coordinator import LepasCoordinator
 from custom_components.lepas.scheduler import (
     CHARGE_DURATION_STEP_MINUTES,
     CHARGE_WINDOW_MODES,
@@ -436,3 +442,259 @@ def test_smart_start_midnight_and_dst_alignment():
     )
     assert utc_fall_min == 120
     assert utc_fall_days == [7]
+
+
+def test_charging_active_branch_and_precedence():
+    # 1. smart_departure + charge_state=1 -> noop / charging_active by default; enable when allowed
+    p_smart_chg = _resolve_base(mode="smart_departure", charge_state=1, soc_pct=60.0)
+    assert p_smart_chg.action == "noop"
+    assert p_smart_chg.reason == "charging_active"
+    assert p_smart_chg.quick_override_active is False
+
+    p_smart_resched = _resolve_base(
+        mode="smart_departure",
+        charge_state=1,
+        soc_pct=60.0,
+        allow_reschedule_while_charging=True,
+    )
+    assert p_smart_resched.action == "enable"
+    assert p_smart_resched.reason == "smart_home"
+
+    # 2. quick_override (in fixed or smart_departure) + charge_state=1 -> charging_active unless allowed
+    p_quick_chg = _resolve_base(
+        mode="fixed",
+        quick_enabled=True,
+        charge_state=1,
+        soc_pct=60.0,
+    )
+    assert p_quick_chg.action == "noop"
+    assert p_quick_chg.reason == "charging_active"
+    assert p_quick_chg.quick_override_active is True
+
+    p_quick_resched = _resolve_base(
+        mode="fixed",
+        quick_enabled=True,
+        charge_state=1,
+        soc_pct=60.0,
+        allow_reschedule_while_charging=True,
+    )
+    assert p_quick_resched.action == "enable"
+    assert p_quick_resched.reason == "quick_override"
+    assert p_quick_resched.quick_override_active is True
+
+    # 3. Precedence: already_charged wins over charging_active; pure fixed ignores charging_active
+    p_full_soc = _resolve_base(
+        mode="smart_departure",
+        charge_state=1,
+        soc_pct=99.0,
+        is_plugged=True,
+    )
+    assert p_full_soc.action == "noop"
+    assert p_full_soc.reason == "already_charged"
+
+    p_done_cs2 = _resolve_base(mode="smart_departure", charge_state=2, soc_pct=75.0)
+    assert p_done_cs2.action == "noop"
+    assert p_done_cs2.reason == "already_charged"
+
+    p_fixed_pure = _resolve_base(
+        mode="fixed",
+        quick_enabled=False,
+        charge_state=1,
+        soc_pct=60.0,
+    )
+    assert p_fixed_pure.action == "enable"
+    assert p_fixed_pure.reason == "fixed_home"
+
+
+def _make_smart_charge_test_coord(
+    hass: HomeAssistant,
+    monkeypatch,
+    *,
+    entry_id: str,
+) -> tuple[LepasCoordinator, list[tuple[str, dict | None]]]:
+    home_lat, home_lon = 45.070312, 7.686856
+    hass.states.async_set(
+        "zone.home",
+        "0",
+        {"latitude": home_lat, "longitude": home_lon, "radius": 200},
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_VIN: FX.VIN,
+            "tuserid": FX.TUSERID,
+            "email": FX.EMAIL,
+            "pin": FX.PIN,
+        },
+        entry_id=entry_id,
+    )
+    entry.add_to_hass(hass)
+    coord = LepasCoordinator(hass, entry)
+    sent: list[tuple[str, dict | None]] = []
+
+    async def fake_send(key: str, params: dict | None = None) -> str:
+        sent.append((key, params))
+        return "ok"
+
+    async def noop_probe(force: bool = False) -> None:
+        return None
+
+    monkeypatch.setattr(coord, "async_send_command", fake_send)
+    monkeypatch.setattr(coord, "async_probe", noop_probe)
+    monkeypatch.setattr(coord._charging_store, "async_delay_save", lambda _fn, _d: None)
+    coord.position = {"lat": home_lat, "lon": home_lon}
+    return coord, sent
+
+
+async def test_charging_active_sensors_sync_apply_and_switch(
+    hass: HomeAssistant, monkeypatch
+) -> None:
+    from custom_components.lepas.sensor import (
+        LepasNextDepartureSensor,
+        LepasScheduledChargingWindowSensor,
+    )
+    from custom_components.lepas.switch import LepasScheduledChargeSwitch
+
+    rome = ZoneInfo("Europe/Rome")
+    hass.config.time_zone = "Europe/Rome"
+    now_local = datetime(2026, 11, 26, 20, 0, tzinfo=rome)  # Thursday CET
+    monkeypatch.setattr(dt_util, "now", lambda: now_local)
+    monkeypatch.setattr(dt_util, "utcnow", lambda: now_local.astimezone(UTC))
+
+    coord, sent = _make_smart_charge_test_coord(
+        hass, monkeypatch, entry_id="charging_active_e2e"
+    )
+    try:
+        coord.departure_weekly[5] = (True, 8 * 60)  # Friday 08:00 CET
+        coord.charge_duration_hours = 6
+        coord.home_charge_power = 2.3
+        coord.home_charge_power_auto = False
+        coord.set_charge_window_mode("smart_departure", sync_charge=False)
+        coord.data = {
+            "fields": {
+                "chargeGunState": "1",
+                "chargeState": "1",
+                "dumpEnergy": "60",
+                "chargeAppointPlans": "[{'switchStatus': '0', 'startTime': '285', 'timeConsuming': 240, 'cycleData': [5]}]",
+            },
+            "realtime": {},
+            "position": dict(coord.position),
+        }
+
+        # 1. Sensors reflect charging_active: _synced_with_car -> None, planned_charge_start -> None
+        win_sensor = LepasScheduledChargingWindowSensor(coord)
+        win_sensor.hass = hass
+        win_attrs = win_sensor.extra_state_attributes
+        assert win_attrs["effective_action"] == "noop"
+        assert win_attrs["plan_reason"] == "charging_active"
+        assert win_attrs["synced_with_car"] is None
+
+        nd_sensor = LepasNextDepartureSensor(coord)
+        nd_sensor.hass = hass
+        nd_attrs = nd_sensor.extra_state_attributes
+        assert nd_attrs["departure_at"] is not None
+        assert nd_attrs["planned_charge_start"] is None
+
+        assert coord._last_desired_charge_plan is not None
+        assert coord._last_desired_charge_plan.reason == "charging_active"
+
+        # 2. Ordinary tick while charging_active skips cloud commands
+        did_tick = await coord._async_sync_charge_desired_locked(trigger="tick", now=now_local)
+        assert did_tick is False
+        assert sent == []
+
+        # 3. plug_in_home post-bypass with chargeState="1": enable dispatches ricarica_prog_on
+        #    without clobbering _last_desired_charge_plan (remains charging_active)
+        coord._last_synced_charge_sig = ("disable", None, None, (), "away_bypass")
+        did_plugin_enable = await coord._async_sync_charge_desired_locked(
+            trigger="plug_in_home", now=now_local
+        )
+        assert did_plugin_enable is True
+        assert len(sent) == 1
+        assert sent[0][0] == "ricarica_prog_on"
+        assert sent[0][1]["chargeAppointPlans"][0]["switchStatus"] == 1
+        assert coord._last_desired_charge_plan.reason == "charging_active"
+
+        # 4. plug_in_home post-bypass with chargeState="1" when plan resolves to disable
+        #    (no_departure_24h) must NOT send ricarica_prog_off while actively charging
+        sent.clear()
+        coord.departure_weekly[5] = (False, 8 * 60)
+        coord._last_synced_charge_sig = ("disable", None, None, (), "away_bypass")
+        did_plugin_disable = await coord._async_sync_charge_desired_locked(
+            trigger="plug_in_home", now=now_local
+        )
+        assert did_plugin_disable is False
+        assert sent == []
+        assert coord._last_desired_charge_plan.reason == "charging_active"
+
+        # 5. async_apply_charging_schedule() without overrides evaluates underlying Smart plan
+        #    while preserving _last_desired_charge_plan as charging_active
+        coord.departure_weekly[5] = (True, 8 * 60)
+        await coord.async_apply_charging_schedule()
+        assert len(sent) == 1
+        assert sent[0][0] == "ricarica_prog_on"
+        wire = sent[0][1]["chargeAppointPlans"][0]
+        assert wire["switchStatus"] == 1
+        assert wire["cycleData"] == [5]
+        # 60% -> 40% missing of 18.4 kWh = 7.36 kWh / (2.3*0.9) * 60 + 25 = 238.3m -> 240m
+        # 08:00 CET - 240m = 04:00 CET = 03:00 UTC (180m)
+        assert wire["timeConsuming"] == 240
+        assert wire["startTime"] == 180
+        assert coord._last_desired_charge_plan.reason == "charging_active"
+
+        # 6. LepasScheduledChargeSwitch._plan(1) also passes allow_reschedule_while_charging=True
+        sw = LepasScheduledChargeSwitch(coord)
+        sw.hass = hass
+        sw_wire = sw._plan(1)
+        assert sw_wire["timeConsuming"] == 240
+        assert sw_wire["startTime"] == 180
+        assert sw_wire["cycleData"] == [5]
+        assert coord._last_desired_charge_plan.reason == "charging_active"
+
+        # 7. TypeError fallback on minimal mock coordinator without kwarg
+        calls = []
+
+        class _MinimalCoord:
+            vin = "TESTVIN1234567890"
+            vehicle_name = "Lepas L8"
+            vehicle_brand = "Lepas"
+            vehicle_model = "L8"
+            charge_start_minutes = 23 * 60
+            charge_duration_hours = 6
+            charge_days = (1, 2, 3, 4, 5, 6, 7)
+
+            def evaluate_charge_plan(self):
+                calls.append("no_kw")
+                return DesiredChargePlan(
+                    action="enable",
+                    reason="smart_home",
+                    start_minutes=4 * 60,
+                    duration_minutes=240,
+                    days=(5,),
+                    ref_date=date(2026, 11, 27),
+                    target_key="weekly:5:08:00",
+                    estimated_duration_min=240,
+                    soc_used=60.0,
+                    charge_kind="ac",
+                    effective_power_kw=2.3,
+                    power_source="manual",
+                    fallback_used=False,
+                    away_bypass_active=False,
+                    quick_override_active=False,
+                )
+
+            def effective_charge_days(self, days=None):
+                return list(days) if days else [1, 2, 3, 4, 5, 6, 7]
+
+            def build_charge_appoint_plan(self, **kwargs):
+                return kwargs
+
+        sw_min = LepasScheduledChargeSwitch(_MinimalCoord())
+        min_plan = sw_min._plan(1)
+        assert calls == ["no_kw"]
+        assert min_plan["local_start_minutes"] == 4 * 60
+        assert min_plan["duration_minutes"] == 240
+        assert min_plan["local_days"] == [5]
+    finally:
+        coord.async_stop()
+

@@ -16,6 +16,30 @@ dell'integrazione: aggiorna da **HACS → Lepas Connect → Aggiorna**.
 
 ## [Non rilasciato]
 
+## v1.36.2 — 2026-12-01
+
+### 🇬🇧 English
+
+- **Smart Charging Active UX (`scheduler.py`, `coordinator.py`, `switch.py`, `lepas-card.js`)**:
+  - When `chargeState == 1` (active charging) in `smart_departure` or `quick_override`, `resolve_desired_charge_schedule()` now returns `action="noop", reason="charging_active"` instead of continuously shifting a future window and marking the card *"Pending sync"* (`allow_post_bypass_plugin` on `plug_in_home` and manual `async_apply_charging_schedule` / switch ON alignment remain preserved).
+  - The Lovelace card displays a green **`Charging`** badge, live charging timeline, `"Charging in progress · <next departure>"` in the Smart box, and disables **`Apply plan`** while charging is active.
+- **Clean `Off` Mode & Sync-Aware `Apply plan` Button (`lepas-card.js`)**:
+  - Selecting **`Off`** in Scheduled Charging now hides start time, duration, weekday chips, home power controls, and **`Apply plan`**, keeping only the vehicle toggle and mode selector.
+  - **`Apply plan`** is now highlighted only when out of sync (`synced_with_car !== true`) and stays neutral when already **`Synced`**.
+- **Post-Send Cooldown on Apply & One-Shot Action Buttons (`lepas-card.js`)**:
+  - Added an 8-second cooldown (`Sending…` → `Sent…`, disabled) on Apply/Disable schedule buttons and one-shot vehicle actions (`wake_car`, `refresh_location`, `refresh_full`, `locate_gps`, `flash_lights`, `vent_windows`, `vent_sunroof`, `remote_start`), with early unlock on errors, terminal `command_result` outcomes, or `Synced` transitions.
+
+### 🇮🇹 Italiano
+
+- **UX Ricarica Smart in Carica Attiva (`scheduler.py`, `coordinator.py`, `switch.py`, `lepas-card.js`)**:
+  - Quando `chargeState == 1` (ricarica già in corso) in modalità `Partenza Smart` o `quick_override`, `resolve_desired_charge_schedule()` restituisce `action="noop", reason="charging_active"` invece di ricalcolare continuamente una finestra futura e mostrare *"Da sincronizzare"* (preservati `allow_post_bypass_plugin` su `plug_in_home` e l'allineamento manuale di `Applica piano` / switch ON).
+  - La card mostra il badge verde **`In ricarica`**, la timeline live, **`Ricarica già in corso · <prossima partenza>`** nel riquadro Smart e disabilita **`Applica piano`** finché la carica è attiva.
+- **Modalità `Spenta` Pulita e Stile `Applica piano` (`lepas-card.js`)**:
+  - Selezionando **`Spenta`** in *Ricarica programmata*, vengono nascosti *Inizio*, *Durata*, *Giorni*, *Potenza domestica* e **`Applica piano`**, lasciando visibili solo il toggle dell'auto e il selettore di modalità.
+  - **`Applica piano`** viene evidenziato solo quando c'è qualcosa da sincronizzare e resta neutro quando è già **`Sincronizzato`**.
+- **Cooldown Post-Invio su Pulsanti `Applica` e Azioni One-Shot (`lepas-card.js`)**:
+  - Introdotto un blocco temporaneo di 8 secondi (`Invio in corso…` → `Inviato…`) sui pulsanti *Applica/Disattiva* e sulle azioni one-shot verso l'auto (`Sveglia auto`, `Aggiorna posizione`, `Aggiorna tutto`, `Localizza GPS`, `Lampeggia fari`, `Ventila finestrini/tettuccio`, `Avvio motore remoto`), con sblocco anticipato su errore, esito terminale `command_result` o passaggio a `Sincronizzato`.
+
 ## v1.36.1 — 2026-11-30
 
 ### 🇬🇧 English
