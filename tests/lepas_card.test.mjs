@@ -6771,9 +6771,19 @@ test("3-tab schedule switcher, dedicated Quick Departure panel, scoped extras/du
   });
   assert.equal(Object.prototype.hasOwnProperty.call(card._hass.calls[2].data, "scope"), false);
 
-  // 7. Non-colliding quickApplyDepBtn inside quick panel (F2) - both quick_apply & quick_disable paths
+  // 7. Non-colliding quickApplyDepBtn inside quick panel (F2) - hidden when quick_departure is OFF or synced, visible as quick_apply when ON & pending
+  // 7a. When quick_departure is OFF and weekly schedule is synced, quickApplyDepBtn is hidden while weekly applyDepBtn stays visible (disable_departure_schedule)
   let resolveQuickApply;
-  const applyIsoHass = makeQuickHass({}, "it");
+  const applyIsoHass = makeQuickHass({
+    "switch.lepas_quick_departure": makeState("switch.lepas_quick_departure", "off"),
+    "sensor.lepas_scheduled_departure": makeState("sensor.lepas_scheduled_departure", "07:30", {
+      attiva: true,
+      orario: "07:30",
+      giorni: [1, 3, 5],
+      synced_with_ha: true,
+      has_pending_changes: false,
+    }),
+  }, "it");
   applyIsoHass.callService = (domain, service, data) => {
     applyIsoHass.calls.push({ domain, service, data });
     return new Promise((res) => { resolveQuickApply = res; });
@@ -6783,6 +6793,20 @@ test("3-tab schedule switcher, dedicated Quick Departure panel, scoped extras/du
   const qApplyBtn = isoRoot.querySelector('[data-bind="quickApplyDepBtn"]');
   const wApplyBtn = isoRoot.querySelector('[data-bind="applyDepBtn"]');
   const isoDlg = isoRoot.querySelector('dialog[data-bind="confirmDialog"]');
+
+  assert.equal(qApplyBtn.hidden, true);
+  assert.equal(qApplyBtn.classList.contains("hidden"), true);
+  assert.equal(wApplyBtn.hidden, false);
+  assert.equal(wApplyBtn.getAttribute("data-action-id"), "disable_departure_schedule");
+
+  // 7b. When quick_departure is ON and pending, quickApplyDepBtn is visible as quick_apply_departure_schedule
+  const onPendingHass = makeQuickHass({
+    "switch.lepas_quick_departure": makeState("switch.lepas_quick_departure", "on"),
+  }, "it");
+  onPendingHass.callService = applyIsoHass.callService;
+  isoCard.hass = onPendingHass;
+  assert.equal(qApplyBtn.hidden, false);
+  assert.equal(qApplyBtn.classList.contains("hidden"), false);
   assert.equal(qApplyBtn.getAttribute("data-action-id"), "quick_apply_departure_schedule");
   assert.equal(qApplyBtn.getAttribute("data-confirm-key"), "quick_apply_departure_schedule");
   qApplyBtn.click();
@@ -6802,8 +6826,9 @@ test("3-tab schedule switcher, dedicated Quick Departure panel, scoped extras/du
   await Promise.resolve();
   assert.equal(qApplyBtn.classList.contains("is-pending"), false);
 
-  // Synced state -> quickApplyDepBtn switches to quick_disable_departure_schedule
+  // 7c. When quick_departure is ON and already synced, quickApplyDepBtn is hidden (never shows Disattiva piano), while weekly applyDepBtn switches to disable_departure_schedule
   isoCard.hass = makeQuickHass({
+    "switch.lepas_quick_departure": makeState("switch.lepas_quick_departure", "on"),
     "sensor.lepas_scheduled_departure": makeState("sensor.lepas_scheduled_departure", "07:30", {
       attiva: true,
       orario: "07:30",
@@ -6812,7 +6837,37 @@ test("3-tab schedule switcher, dedicated Quick Departure panel, scoped extras/du
       has_pending_changes: false,
     }),
   }, "it");
+  const qSyncedBtn = isoRoot.querySelector('[data-bind="quickApplyDepBtn"]');
+  const wSyncedBtn = isoRoot.querySelector('[data-bind="applyDepBtn"]');
+  assert.equal(qSyncedBtn.hidden, true);
+  assert.equal(qSyncedBtn.classList.contains("hidden"), true);
+  assert.equal(wSyncedBtn.hidden, false);
+  assert.equal(wSyncedBtn.getAttribute("data-action-id"), "disable_departure_schedule");
+
+  // 7d. Reverse (no weekly plan): quick_departure OFF, all weekly switches OFF, car still active & pending -> Disattiva piano appears and disappears once synced
+  const allWeeklyOff = {
+    "switch.lepas_departure_mon_enabled": makeState("switch.lepas_departure_mon_enabled", "off"),
+    "switch.lepas_departure_tue_enabled": makeState("switch.lepas_departure_tue_enabled", "off"),
+    "switch.lepas_departure_wed_enabled": makeState("switch.lepas_departure_wed_enabled", "off"),
+    "switch.lepas_departure_thu_enabled": makeState("switch.lepas_departure_thu_enabled", "off"),
+    "switch.lepas_departure_fri_enabled": makeState("switch.lepas_departure_fri_enabled", "off"),
+    "switch.lepas_departure_sat_enabled": makeState("switch.lepas_departure_sat_enabled", "off"),
+    "switch.lepas_departure_sun_enabled": makeState("switch.lepas_departure_sun_enabled", "off"),
+  };
+  isoCard.hass = makeQuickHass({
+    ...allWeeklyOff,
+    "switch.lepas_quick_departure": makeState("switch.lepas_quick_departure", "off"),
+    "sensor.lepas_scheduled_departure": makeState("sensor.lepas_scheduled_departure", "07:30", {
+      attiva: true,
+      orario: "07:30",
+      giorni: [1, 3, 5],
+      synced_with_ha: false,
+      has_pending_changes: true,
+    }),
+  }, "it");
   const qDisableBtn = isoRoot.querySelector('[data-bind="quickApplyDepBtn"]');
+  assert.equal(qDisableBtn.hidden, false);
+  assert.equal(qDisableBtn.classList.contains("hidden"), false);
   assert.equal(qDisableBtn.getAttribute("data-action-id"), "quick_disable_departure_schedule");
   assert.equal(qDisableBtn.getAttribute("data-confirm-key"), "quick_disable_departure_schedule");
   qDisableBtn.click();
@@ -6825,6 +6880,36 @@ test("3-tab schedule switcher, dedicated Quick Departure panel, scoped extras/du
     service: "disable_departure_schedule",
     data: { entry_id: "entry_quick_1" },
   });
+  isoCard.hass = makeQuickHass({
+    ...allWeeklyOff,
+    "switch.lepas_quick_departure": makeState("switch.lepas_quick_departure", "off"),
+    "sensor.lepas_scheduled_departure": makeState("sensor.lepas_scheduled_departure", "Disattivata", {
+      attiva: false,
+      synced_with_ha: true,
+      has_pending_changes: false,
+    }),
+  }, "it");
+  assert.equal(isoRoot.querySelector('[data-bind="quickApplyDepBtn"]').hidden, true);
+  assert.equal(isoRoot.querySelector('[data-bind="quickApplyDepBtn"]').classList.contains("hidden"), true);
+
+  // 7e. Reverse (weekly plan active): quick_departure OFF, weekly day enabled, pending -> quickApplyDepBtn shows Applica su auto to restore weekly schedule
+  isoCard.hass = makeQuickHass({
+    ...allWeeklyOff,
+    "switch.lepas_departure_mon_enabled": makeState("switch.lepas_departure_mon_enabled", "on"),
+    "switch.lepas_quick_departure": makeState("switch.lepas_quick_departure", "off"),
+    "sensor.lepas_scheduled_departure": makeState("sensor.lepas_scheduled_departure", "07:30", {
+      attiva: true,
+      orario: "07:30",
+      giorni: [1],
+      synced_with_ha: false,
+      has_pending_changes: true,
+    }),
+  }, "it");
+  const qRestoreBtn = isoRoot.querySelector('[data-bind="quickApplyDepBtn"]');
+  assert.equal(qRestoreBtn.hidden, false);
+  assert.equal(qRestoreBtn.classList.contains("hidden"), false);
+  assert.equal(qRestoreBtn.getAttribute("data-action-id"), "quick_apply_departure_schedule");
+  assert.equal(qRestoreBtn.getAttribute("data-confirm-key"), "quick_apply_departure_schedule");
 
   // 8. 2-panel (charge + quick, no weekly departure) & 1-panel (quick only) guards
   const twoPanelHass = makeQuickHass({

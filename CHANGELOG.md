@@ -16,6 +16,20 @@ dell'integrazione: aggiorna da **HACS → Lepas Connect → Aggiorna**.
 
 ## [Non rilasciato]
 
+## v1.36.3 — 2026-12-02
+
+### 🇬🇧 English
+
+- **Quick Departure CTA (`lepas-card.js`)**:
+  - `Disable schedule` is no longer shown in the **Quick departure** tab when the departure plan is already synced (whether Quick Departure is OFF or ON), preventing accidental disablement of the weekly schedule.
+  - Turning Quick Departure ON shows **`Apply on car`**; turning it OFF while active on the car shows **`Disable schedule`** (if no weekly schedule is enabled) or **`Apply on car`** (to restore the active weekly schedule), and hides again once synced.
+
+### 🇮🇹 Italiano
+
+- **Pulsante azione Partenza rapida (`lepas-card.js`)**:
+  - **`Disattiva piano`** non viene più mostrato nel tab **Partenza rapida** quando il piano partenze è già sincronizzato (sia con Partenza rapida OFF sia ON), evitando la disattivazione accidentale del piano settimanale.
+  - Accendendo Partenza rapida compare **`Applica su auto`**; spegnendola quando attiva sull'auto compare **`Disattiva piano`** (se non ci sono giorni settimanali attivi) oppure **`Applica su auto`** (per ripristinare il piano settimanale sull'auto), per poi scomparire a sincronizzazione completata.
+
 ## v1.36.2 — 2026-12-01
 
 ### 🇬🇧 English

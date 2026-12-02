@@ -11,7 +11,7 @@
  *   - No top-level ES module import/export (passes CJS syntax checks and HA module loading)
  */
 (function () {
-  var CARD_VERSION = "1.36.2";
+  var CARD_VERSION = "1.36.3";
   var _socGradSeq = 0;
   var VALID_COLORS = ["grey", "teal", "violet", "black", "white"];
   var VALID_LAYOUTS = ["auto", "compact", "cockpit"];
@@ -96,13 +96,13 @@
   };
 
   var HERO_IMAGES = {
-    grey: "/lepas_card/lepas-hero-grey.png?v=1.36.2",
-    teal: "/lepas_card/lepas-hero-teal.png?v=1.36.2",
-    violet: "/lepas_card/lepas-hero-violet.png?v=1.36.2",
-    black: "/lepas_card/lepas-hero-black.png?v=1.36.2",
-    white: "/lepas_card/lepas-hero-white.png?v=1.36.2",
+    grey: "/lepas_card/lepas-hero-grey.png?v=1.36.3",
+    teal: "/lepas_card/lepas-hero-teal.png?v=1.36.3",
+    violet: "/lepas_card/lepas-hero-violet.png?v=1.36.3",
+    black: "/lepas_card/lepas-hero-black.png?v=1.36.3",
+    white: "/lepas_card/lepas-hero-white.png?v=1.36.3",
   };
-  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.36.2";
+  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.36.3";
 
   var CONFIRM_ACTIONS = Object.freeze({
     wake_car: true,
@@ -6669,6 +6669,33 @@
             btnEl.hidden = false;
             self._applyBtnState(btnEl, label, actId, actId, variant, t, iconName);
           };
+          if (isQuickBtn) {
+            if (hasPending !== null) {
+              if (!haHasActiveDep && !carActive) {
+                btnEl.classList.add("hidden");
+                btnEl.hidden = true;
+              } else if (hasPending || isSynced === false) {
+                if (haHasActiveDep) {
+                  showDepBtn(t.applyDeparture, "apply_departure_schedule", "is-primary", "check");
+                } else {
+                  showDepBtn(t.disableDeparturePlan, "disable_departure_schedule", "", "wake");
+                }
+              } else if (qDepOn && !carActive) {
+                showDepBtn(t.applyDeparture, "apply_departure_schedule", "is-primary", "check");
+              } else {
+                btnEl.classList.add("hidden");
+                btnEl.hidden = true;
+              }
+            } else if (qDepOn) {
+              showDepBtn(t.applyDeparture, "apply_departure_schedule", "is-primary", "check");
+            } else if (!haHasActiveDep && carActive) {
+              showDepBtn(t.disableOnCar, "apply_departure_schedule", "", "wake");
+            } else {
+              btnEl.classList.add("hidden");
+              btnEl.hidden = true;
+            }
+            return;
+          }
           if (hasPending !== null) {
             if (!haHasActiveDep && !carActive) {
               btnEl.classList.add("hidden");
