@@ -1,5 +1,5 @@
 /*
- * Lepas vehicle summary card — Matte Titanium OEM showroom edition (Lepas Connect v1.38.0).
+ * Lepas vehicle summary card — Matte Titanium OEM showroom edition (Lepas Connect v1.38.1).
  *
  * Compact status and range summary card with native top-layer <dialog> popup
  * lazy-mounting <lepas-card>, safe navigation mode, or standalone display mode.
@@ -9,7 +9,7 @@
  *   - Zero top-level module syntax (passes CJS syntax checks and HA extra JS loading)
  */
 (function () {
-  var CARD_VERSION = "1.38.0";
+  var CARD_VERSION = "1.38.1";
   var _gradSeq = 0;
   var _popupSeq = 0;
   var _cardLoadPromise = null;
@@ -59,14 +59,14 @@
   };
 
   var HERO_IMAGES = {
-    grey: "/lepas_card/lepas-hero-grey.png?v=1.38.0",
-    teal: "/lepas_card/lepas-hero-teal.png?v=1.38.0",
-    violet: "/lepas_card/lepas-hero-violet.png?v=1.38.0",
-    black: "/lepas_card/lepas-hero-black.png?v=1.38.0",
-    white: "/lepas_card/lepas-hero-white.png?v=1.38.0",
+    grey: "/lepas_card/lepas-hero-grey.png?v=1.38.1",
+    teal: "/lepas_card/lepas-hero-teal.png?v=1.38.1",
+    violet: "/lepas_card/lepas-hero-violet.png?v=1.38.1",
+    black: "/lepas_card/lepas-hero-black.png?v=1.38.1",
+    white: "/lepas_card/lepas-hero-white.png?v=1.38.1",
   };
-  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.38.0";
-  var FULL_CARD_SCRIPT_URL = "/lepas_card/lepas-card.js?v=1.38.0";
+  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.38.1";
+  var FULL_CARD_SCRIPT_URL = "/lepas_card/lepas-card.js?v=1.38.1";
   var CARD_LOAD_TIMEOUT_MS = 10000;
   var RING_CIRCUMFERENCE = 175.93;
 
@@ -109,7 +109,7 @@
       editorPopupTab: "Tab iniziale popup",
       editorTheme: "Tema",
       editorTitle: "Titolo",
-      editorEyebrow: "Etichetta superiore (opzionale)",
+      editorEyebrow: "Entità superiore (opzionale)",
       editorImage: "URL immagine (opzionale)",
       editorFooterLabel: "Etichetta footer (opzionale)",
     },
@@ -151,7 +151,7 @@
       editorPopupTab: "Popup default tab",
       editorTheme: "Theme",
       editorTitle: "Title",
-      editorEyebrow: "Eyebrow label (optional)",
+      editorEyebrow: "Top entity (optional)",
       editorImage: "Image URL (optional)",
       editorFooterLabel: "Footer label (optional)",
     },
@@ -193,7 +193,7 @@
       editorPopupTab: "Standaardtab pop-up",
       editorTheme: "Thema",
       editorTitle: "Titel",
-      editorEyebrow: "Subtitel bovenaan (optioneel)",
+      editorEyebrow: "Bovenste entiteit (optioneel)",
       editorImage: "Afbeeldings-URL (optioneel)",
       editorFooterLabel: "Voettekstlabel (optioneel)",
     },
@@ -462,6 +462,37 @@
       return isEntityOn(atHome) ? t.eyebrowHome : t.eyebrowAway;
     }
     return "";
+  }
+
+  function resolveEyebrowEntityValue(hass, entityId, t) {
+    if (!hass || !hass.states || !entityId) return "";
+    var s = hass.states[entityId];
+    if (!s || isDeadStateObj(s)) return "";
+    var raw = String(s.state || "").trim();
+    if (!raw) return "";
+    var looksLikeCoords = /^-?\d+(?:\.\d+)?\s*[,;\s]\s*-?\d+(?:\.\d+)?$/.test(raw);
+    if (looksLikeCoords) return "";
+    var domain = entityId.indexOf(".") >= 0 ? entityId.slice(0, entityId.indexOf(".")) : "";
+    if (domain === "device_tracker" || domain === "person") {
+      var lower = raw.toLowerCase();
+      if (lower === "home") return t.eyebrowHome;
+      if (lower === "not_home" || lower === "away") return t.eyebrowAway;
+      return stripVin(raw);
+    }
+    var formatted = "";
+    if (typeof hass.formatEntityState === "function") {
+      try {
+        formatted = String(hass.formatEntityState(s) || "").trim();
+      } catch (e) {
+        formatted = "";
+      }
+    }
+    if (!formatted) {
+      var unit = s.attributes && s.attributes.unit_of_measurement ? String(s.attributes.unit_of_measurement).trim() : "";
+      formatted = unit ? (raw + " " + unit) : raw;
+    }
+    if (/^-?\d+(?:\.\d+)?\s*[,;\s]\s*-?\d+(?:\.\d+)?$/.test(formatted)) return "";
+    return stripVin(formatted);
   }
 
   function resolveTheme(config, hass) {
@@ -1017,6 +1048,11 @@
         this._lang = nextLang;
         this._rendered = false;
         this._render();
+      } else if (this.shadowRoot) {
+        var eyebrowPicker = this.shadowRoot.querySelector('[data-field="eyebrow_entity"]');
+        if (eyebrowPicker && eyebrowPicker.tagName && eyebrowPicker.tagName.toLowerCase() === "ha-entity-picker") {
+          eyebrowPicker.hass = hass;
+        }
       }
     }
 
@@ -1024,6 +1060,7 @@
       emitEditorConfig(this, patch, [
         "title",
         "eyebrow",
+        "eyebrow_entity",
         "image",
         "color",
         "navigation_path",
@@ -1041,10 +1078,20 @@
         this._syncValues();
         return;
       }
+      if (ev.type === "value-changed") {
+        var pickerField = target.getAttribute("data-field");
+        if (!pickerField) return;
+        var detailVal = ev.detail && ev.detail.value != null ? ev.detail.value : target.value;
+        var vPatch = {};
+        vPatch[pickerField] = String(detailVal || "").trim();
+        this._emitConfig(vPatch);
+        this._syncValues();
+        return;
+      }
       if (ev.type === "change" || ev.type === "input") {
         var field = target.getAttribute("data-field");
         if (!field) return;
-        if (ev.type === "input" && field !== "title" && field !== "eyebrow" && field !== "image" && field !== "navigation_path" && field !== "footer_label") {
+        if (ev.type === "input" && field !== "title" && field !== "eyebrow" && field !== "eyebrow_entity" && field !== "image" && field !== "navigation_path" && field !== "footer_label") {
           return;
         }
         var patch = {};
@@ -1093,8 +1140,15 @@
       var titleEl = this.shadowRoot.querySelector('[data-field="title"]');
       if (titleEl && this.shadowRoot.activeElement !== titleEl) titleEl.value = cfg.title || "";
 
-      var eyebrowEl = this.shadowRoot.querySelector('[data-field="eyebrow"]');
-      if (eyebrowEl && this.shadowRoot.activeElement !== eyebrowEl) eyebrowEl.value = cfg.eyebrow || "";
+      var eyebrowEl = this.shadowRoot.querySelector('[data-field="eyebrow_entity"]');
+      if (eyebrowEl) {
+        if (eyebrowEl.tagName && eyebrowEl.tagName.toLowerCase() === "ha-entity-picker") {
+          eyebrowEl.hass = this._hass;
+        }
+        if (this.shadowRoot.activeElement !== eyebrowEl) {
+          eyebrowEl.value = cfg.eyebrow_entity || "";
+        }
+      }
 
       var imgEl = this.shadowRoot.querySelector('[data-field="image"]');
       if (imgEl && this.shadowRoot.activeElement !== imgEl) imgEl.value = cfg.image || "";
@@ -1133,6 +1187,11 @@
           return '<option value="' + th + '">' + escapeHtml(t.themes[th] || th) + "</option>";
         }).join("");
 
+        var hasHaEntityPicker = typeof customElements !== "undefined" && Boolean(customElements.get("ha-entity-picker"));
+        var eyebrowControlHtml = hasHaEntityPicker
+          ? '<ha-entity-picker data-field="eyebrow_entity" allow-custom-entity></ha-entity-picker>'
+          : '<input type="text" class="ed-input" data-field="eyebrow_entity" placeholder="device_tracker.lepas_location">';
+
         this.shadowRoot.innerHTML =
           "<style>" + buildEditorStyles() + "</style>" +
           '<div class="ed-wrap">' +
@@ -1162,7 +1221,7 @@
             "</div>" +
             '<div class="ed-field">' +
               '<label class="ed-lbl">' + escapeHtml(t.editorEyebrow) + "</label>" +
-              '<input type="text" class="ed-input" data-field="eyebrow" placeholder="CASA · PHEV">' +
+              eyebrowControlHtml +
             "</div>" +
             '<div class="ed-field">' +
               '<label class="ed-lbl">' + escapeHtml(t.editorImage) + "</label>" +
@@ -1177,6 +1236,7 @@
         this.shadowRoot.addEventListener("click", this._onEvent);
         this.shadowRoot.addEventListener("change", this._onEvent);
         this.shadowRoot.addEventListener("input", this._onEvent);
+        this.shadowRoot.addEventListener("value-changed", this._onEvent);
         this._rendered = true;
       }
       this._syncValues();
@@ -1194,6 +1254,7 @@
         prefix: "lepas_",
         title: "",
         eyebrow: "",
+        eyebrow_entity: "",
         color: "auto",
         image: "",
         theme: "dark",
@@ -1243,6 +1304,7 @@
         prefix: raw.prefix != null ? String(raw.prefix) : "lepas_",
         title: raw.title != null ? String(raw.title) : "",
         eyebrow: raw.eyebrow != null ? String(raw.eyebrow) : "",
+        eyebrow_entity: raw.eyebrow_entity != null ? String(raw.eyebrow_entity).trim() : "",
         color: raw.color != null ? String(raw.color) : "auto",
         image: raw.image != null ? String(raw.image) : "",
         theme: VALID_THEMES.indexOf(raw.theme) >= 0 ? raw.theme : "dark",
@@ -1655,12 +1717,13 @@
       var hood = findDomainEntity(items, "binary_sensor", "hood");
       var trunk = findDomainEntity(items, "cover", "trunk");
 
-      // Eyebrow: <LOCATION> · <PHEV|ELECTRIC> (safe zone labels only; never lat/lon or VIN)
+      // Eyebrow: eyebrow_entity direct value (no powertrain suffix) -> YAML eyebrow -> auto <LOCATION> · <PHEV|ELECTRIC>
+      var entityEyebrow = cfg.eyebrow_entity ? resolveEyebrowEntityValue(hass, cfg.eyebrow_entity, t) : "";
       var customEyebrow = stripVin(String(cfg.eyebrow || "").trim());
       var isPhev = Boolean(fuelRange || fuelRemaining);
       var powertrain = isPhev ? t.phev : t.electric;
       var locLabel = resolveSafeLocationLabel(atHome, tracker, t);
-      var eyebrowText = customEyebrow || (locLabel ? (locLabel + " · " + powertrain) : powertrain);
+      var eyebrowText = entityEyebrow || customEyebrow || (locLabel ? (locLabel + " · " + powertrain) : powertrain);
       var eyebrowEl = root.querySelector('[data-bind="eyebrow"]');
       if (eyebrowEl) eyebrowEl.textContent = eyebrowText;
 

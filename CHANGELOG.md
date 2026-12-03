@@ -16,6 +16,18 @@ dell'integrazione: aggiorna da **HACS → Lepas Connect → Aggiorna**.
 
 ## [Non rilasciato]
 
+## v1.38.1 — 2026-12-03
+
+### 🇬🇧 English
+
+- **Summary Card Top Entity Picker (`lepas-summary-card.js`)**:
+  - Replaced the static top-label text input in the visual editor with an **`eyebrow_entity` entity picker** (`<ha-entity-picker>`, with text fallback), rendering the chosen entity's formatted state directly at the top of the card without the `· PHEV` suffix (preserving VIN/coordinate redaction and automatic fallback when unavailable).
+
+### 🇮🇹 Italiano
+
+- **Selettore Entità Superiore nella Summary Card (`lepas-summary-card.js`)**:
+  - Sostituito il campo testuale dell'etichetta superiore nell'editor visuale con un **selettore di entità (`eyebrow_entity`)** tramite `<ha-entity-picker>` (con fallback testuale), mostrando direttamente il valore dell'entità scelta senza il suffisso `· PHEV` (mantenendo l'oscuramento di VIN/coordinate e il fallback automatico se non disponibile).
+
 ## v1.38.0 — 2026-12-03
 
 ### 🇬🇧 English

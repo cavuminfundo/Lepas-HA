@@ -1,5 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const MANIFEST_VERSION = JSON.parse(
+  fs.readFileSync(new URL("../custom_components/lepas/manifest.json", import.meta.url), "utf8"),
+).version;
 
 // ---- Minimal real-tree DOM / CustomElements / ShadowDOM / Dialog shim for Node 20+ ----
 const VOID_TAGS = new Set([
@@ -832,13 +837,13 @@ test("color resolution supports auto, KME8, aliases, explicit override, and stri
   });
   const card = mountCard({ color: "auto" }, hassAuto);
   const heroImg = card.shadowRoot.querySelector('[data-bind="heroImg"]');
-  assert.equal(heroImg.getAttribute("src"), "/lepas_card/lepas-hero-black.png?v=1.38.0");
+  assert.equal(heroImg.getAttribute("src"), `/lepas_card/lepas-hero-black.png?v=${MANIFEST_VERSION}`);
 
   card.setConfig({ color: "ottanio" });
-  assert.equal(heroImg.getAttribute("src"), "/lepas_card/lepas-hero-teal.png?v=1.38.0");
+  assert.equal(heroImg.getAttribute("src"), `/lepas_card/lepas-hero-teal.png?v=${MANIFEST_VERSION}`);
 
   card.setConfig({ color: "viola" });
-  assert.equal(heroImg.getAttribute("src"), "/lepas_card/lepas-hero-violet.png?v=1.38.0");
+  assert.equal(heroImg.getAttribute("src"), `/lepas_card/lepas-hero-violet.png?v=${MANIFEST_VERSION}`);
 
   for (const badUrl of [
     "javascript:alert(1)",
@@ -853,7 +858,7 @@ test("color resolution supports auto, KME8, aliases, explicit override, and stri
     card.setConfig({ color: "grey", image: badUrl });
     assert.equal(
       heroImg.getAttribute("src"),
-      "/lepas_card/lepas-hero-grey.png?v=1.38.0",
+      `/lepas_card/lepas-hero-grey.png?v=${MANIFEST_VERSION}`,
       `Must fallback to safe hero when image is unsafe: ${badUrl}`
     );
   }
@@ -1117,7 +1122,7 @@ test("popup deduplicated script loader handles missing <lepas-card>, early close
   footerBtn.click();
   const scripts = document.head.querySelectorAll('script[data-lepas-card-loader="1"]');
   assert.equal(scripts.length, 1);
-  assert.equal(scripts[0].getAttribute("src"), "/lepas_card/lepas-card.js?v=1.38.0");
+  assert.equal(scripts[0].getAttribute("src"), `/lepas_card/lepas-card.js?v=${MANIFEST_VERSION}`);
 
   // Second concurrent load attempt must deduplicate
   const p2 = LepasSummaryCard._test.ensureLepasCardLoaded();
@@ -1261,4 +1266,42 @@ test("i18n supports it, en, and nl labels with clean fallback to en", () => {
   // Unsupported language falls back to en
   card.hass = makeBaseHass({}, "fr");
   assert.equal(card.shadowRoot.querySelector('[data-bind="rangeLbl"]').textContent, "Range");
+});
+
+test("eyebrow_entity renders entity value directly without PHEV suffix, guards coords, and falls back cleanly", () => {
+  resetMocks();
+  const hass = makeBaseHass({
+    "sensor.car_address": { state: "Via Roma 12, Milano", attributes: {} },
+    "device_tracker.custom_car": { state: "Ufficio", attributes: {} },
+    "sensor.coords_leak": { state: "45.4642, 9.1900", attributes: {} },
+    "sensor.dead_sensor": { state: "unavailable", attributes: {} },
+  }, "it");
+
+  // 1. Sensor entity renders directly without · PHEV
+  const card = mountCard({ eyebrow_entity: "sensor.car_address" }, hass);
+  assert.equal(card.shadowRoot.querySelector('[data-bind="eyebrow"]').textContent, "Via Roma 12, Milano");
+
+  // 2. device_tracker custom zone renders directly without · PHEV
+  card.setConfig({ eyebrow_entity: "device_tracker.custom_car" });
+  assert.equal(card.shadowRoot.querySelector('[data-bind="eyebrow"]').textContent, "Ufficio");
+
+  // 3. Coordinates are redacted -> falls back to auto CASA · PHEV
+  card.setConfig({ eyebrow_entity: "sensor.coords_leak" });
+  assert.equal(card.shadowRoot.querySelector('[data-bind="eyebrow"]').textContent, "CASA · PHEV");
+
+  // 4. Unavailable entity -> falls back to YAML eyebrow or auto CASA · PHEV
+  card.setConfig({ eyebrow_entity: "sensor.dead_sensor", eyebrow: "GARAGE NORD" });
+  assert.equal(card.shadowRoot.querySelector('[data-bind="eyebrow"]').textContent, "GARAGE NORD");
+
+  // 5. Editor emits config-changed for eyebrow_entity
+  const ed = document.createElement("lepas-summary-card-editor");
+  const emitted = [];
+  ed.addEventListener("config-changed", (ev) => emitted.push(ev.detail.config));
+  ed.hass = hass;
+  ed.setConfig({});
+  const eyInput = ed.shadowRoot.querySelector('[data-field="eyebrow_entity"]');
+  assert.ok(eyInput);
+  eyInput.value = "sensor.car_address";
+  eyInput.dispatchEvent(new MiniEvent("change", { bubbles: true, target: eyInput }));
+  assert.equal(emitted[emitted.length - 1].eyebrow_entity, "sensor.car_address");
 });
