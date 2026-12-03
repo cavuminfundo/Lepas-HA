@@ -1208,15 +1208,31 @@ class LepasScheduledChargingWindowSensor(LepasEntity, SensorEntity):
             translation_key="scheduled_charging_window",
         )
 
-    def _evaluate_plan(self) -> DesiredChargePlan | None:
+    def _evaluate_plan(self, now: datetime | None = None) -> DesiredChargePlan | None:
         eval_fn = getattr(self.coordinator, "evaluate_charge_plan", None)
         if not callable(eval_fn):
             return None
         try:
-            plan = eval_fn(dt_util.now())
+            plan = eval_fn(now if now is not None else dt_util.now())
         except Exception:  # noqa: BLE001
             return None
         return plan if isinstance(plan, DesiredChargePlan) else None
+
+    def _preview_smart_plan(self, now: datetime | None = None) -> DesiredChargePlan | None:
+        prev_fn = getattr(self.coordinator, "preview_smart_charge_plan", None)
+        if not callable(prev_fn):
+            return None
+        ref_now = now if now is not None else dt_util.now()
+        try:
+            preview = prev_fn(ref_now)
+        except TypeError:
+            try:
+                preview = prev_fn()
+            except Exception:  # noqa: BLE001
+                return None
+        except Exception:  # noqa: BLE001
+            return None
+        return preview if isinstance(preview, DesiredChargePlan) else None
 
     def _power_profile(self) -> dict[str, object]:
         prof_fn = getattr(self.coordinator, "home_power_profile", None)
@@ -1276,7 +1292,7 @@ class LepasScheduledChargingWindowSensor(LepasEntity, SensorEntity):
         ref_date=None,
         plan: DesiredChargePlan | None = None,
     ) -> bool | None:
-        if plan is not None and plan.action == "noop":
+        if plan is not None and plan.action == "noop" and plan.reason != "mode_off":
             return None
         raw = (self.coordinator.data or {}).get("fields", {}).get("chargeAppointPlans")
         if not raw:
@@ -1290,7 +1306,7 @@ class LepasScheduledChargingWindowSensor(LepasEntity, SensorEntity):
             return None
         sw_on = field_on(piano.get("switchStatus"))
         if plan is not None:
-            if plan.action == "disable":
+            if plan.action == "disable" or (plan.action == "noop" and plan.reason == "mode_off"):
                 return (sw_on is False) if sw_on is not None else None
             if plan.action == "enable" and sw_on is False:
                 return False
@@ -1324,13 +1340,30 @@ class LepasScheduledChargingWindowSensor(LepasEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
-        plan = self._evaluate_plan()
+        now = dt_util.now()
+        plan = self._evaluate_plan(now)
+        preview = self._preview_smart_plan(now)
         prof = self._power_profile()
         start_min, dur_min, days = self._window_params(plan)
         dur_hours_val: int | float = (
             dur_min // 60 if dur_min % 60 == 0 else round(dur_min / 60.0, 2)
         )
         start_hhmm, end_hhmm, next_day = compute_charge_window(start_min, dur_min / 60.0, days)
+        p_start_hhmm: str | None = None
+        p_end_hhmm: str | None = None
+        p_dur_min: int | None = None
+        p_next_day: bool | None = None
+        if (
+            preview is not None
+            and preview.action == "enable"
+            and preview.start_minutes is not None
+            and preview.duration_minutes is not None
+        ):
+            p_start_min = align_charge_start_minutes(preview.start_minutes)
+            p_dur_min = int(preview.duration_minutes)
+            p_start_hhmm, p_end_hhmm, p_next_day = compute_charge_window(
+                p_start_min, p_dur_min / 60.0
+            )
         window_mode = getattr(self.coordinator, "charge_window_mode", "off")
         if not isinstance(window_mode, str) or window_mode not in ("off", "fixed", "smart_departure"):
             window_mode = "off"
@@ -1368,6 +1401,13 @@ class LepasScheduledChargingWindowSensor(LepasEntity, SensorEntity):
             "fallback_used": bool(plan.fallback_used) if plan is not None else False,
             "away_bypass_active": bool(plan.away_bypass_active) if plan is not None else False,
             "quick_override_active": bool(plan.quick_override_active) if plan is not None else False,
+            "smart_preview_action": preview.action if preview is not None else None,
+            "smart_preview_reason": preview.reason if preview is not None else None,
+            "smart_preview_start_time": p_start_hhmm,
+            "smart_preview_end_time": p_end_hhmm,
+            "smart_preview_duration_min": p_dur_min,
+            "smart_preview_target_time": preview.target_time if preview is not None else None,
+            "smart_preview_next_day": p_next_day,
         }
 
 

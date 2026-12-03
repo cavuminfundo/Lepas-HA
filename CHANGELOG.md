@@ -16,6 +16,32 @@ dell'integrazione: aggiorna da **HACS → Lepas Connect → Aggiorna**.
 
 ## [Non rilasciato]
 
+## v1.37.0 — 2026-12-03
+
+### 🇬🇧 English
+
+- **Scheduled Charging UX & Explicit Command Sync (`lepas-card.js`, `coordinator.py`, `sensor.py`, `select.py`, `number.py`)**:
+  - Replaced the redundant `Scheduled charging: ON/OFF` toggle button in the card with a read-only **car status bar** (`Auto: Charging · kW · ends ~HH:MM`, `Charge complete`, `Timer waiting`, `Timer off · Cable plugged/unplugged`).
+  - Edits to charging mode (`Off` / `Fixed` / `Smart Departure`), start time, duration, and days are now held in a local draft (`To apply` badge) without sending unexpected cloud commands until you confirm the primary button (`Apply plan` or `Disable schedule`).
+  - `Off` + `Disable schedule` now disables both Home Assistant automation and the car's native timer (`ricarica_prog_off`), with an explicit warning when the charging cable is plugged in.
+  - `Apply plan` remains clickable even while charging (`Fixed` / `Smart Departure`) with a contextual pause-confirmation modal, and the timeline always displays the planned window (never mixed with the live charging session).
+- **Smart Departure Calculation Improvements (`scheduler.py`)**:
+  - Removed the manual `Duration (h)` cap from Smart Departure estimation when a valid SoC is available (using the vehicle's 12h technical cap instead, keeping manual duration as fallback).
+  - Aligned quick vs weekly departure precedence chronologically so the card's next departure always matches the Smart plan target.
+  - Smart Departure now aims to finish charging before pre-climate starts (when pre-climate is enabled).
+
+### 🇮🇹 Italiano
+
+- **UX Ricarica Programmata & Invio Esplicito Comandi (`lepas-card.js`, `coordinator.py`, `sensor.py`, `select.py`, `number.py`)**:
+  - Sostituito il pulsante ridondante `Ricarica programmata: ON/OFF` nella card con una **barra di stato reale read-only** (`Auto: In ricarica · kW · fine ~HH:MM`, `Carica completa`, `In attesa timer`, `Timer spento · Cavo collegato/scollegato`).
+  - Le modifiche a modalità (`Spenta` / `Orario fisso` / `Partenza Smart`), orario di inizio, durata e giorni restano in bozza locale (badge `Da applicare`) senza inviare comandi cloud a sorpresa finché non premi il pulsante primario (`Applica piano` o `Disattiva programmazione`).
+  - `Spenta` + `Disattiva programmazione` spegne sia l'automazione Home Assistant sia il timer nativo a bordo auto (`ricarica_prog_off`), con avviso esplicito se il cavo è collegato.
+  - `Applica piano` resta cliccabile anche durante la ricarica (`Orario fisso` / `Partenza Smart`) con modale di conferma pausa, e la timeline mostra sempre e solo la finestra pianificata (separata dallo stato live).
+- **Miglioramenti Calcolo Partenza Smart (`scheduler.py`)**:
+  - Rimosso il limite manuale `Durata (h)` dal calcolo Smart con SoC valido (usato il tetto tecnico di 12h; durata manuale mantenuta solo come fallback).
+  - Allineata la precedenza cronologica tra partenza rapida e settimanale così la prossima partenza mostrata nella card coincide sempre con il target del piano Smart.
+  - La Partenza Smart ora mira a completare la ricarica prima dell'avvio del pre-clima (quando attivo).
+
 ## v1.36.3 — 2026-12-02
 
 ### 🇬🇧 English

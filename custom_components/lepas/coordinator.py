@@ -2026,14 +2026,13 @@ class LepasCoordinator(DataUpdateCoordinator):
         charge_state = int(cs_raw) if cs_raw is not None else None
         return at_home, plugged, charge_kind, soc_raw, degraded, charge_state
 
-    def evaluate_charge_plan(
+    def _resolve_charge_plan(
         self,
-        now: datetime | None = None,
+        ref_now: datetime,
         *,
-        allow_reschedule_while_charging: bool = False,
+        mode: str,
+        allow_reschedule_while_charging: bool,
     ) -> DesiredChargePlan:
-        """Evaluate desired charge schedule without waking the vehicle."""
-        ref_now = now if now is not None else dt_util.now()
         at_home, plugged, charge_kind, soc_raw, degraded, charge_state = (
             self._charge_telemetry_context()
         )
@@ -2046,9 +2045,9 @@ class LepasCoordinator(DataUpdateCoordinator):
             learned_ac_kw=profile.get("learned_ac_kw"),
             learned_dc_kw=profile.get("learned_dc_kw"),
         )
-        plan = resolve_desired_charge_schedule(
+        return resolve_desired_charge_schedule(
             now=ref_now,
-            mode=self._charge_window_mode,
+            mode=mode,
             at_home=at_home,
             is_plugged=plugged,
             charge_state=charge_state,
@@ -2066,11 +2065,35 @@ class LepasCoordinator(DataUpdateCoordinator):
             power_kw=effective_kw,
             power_source=power_source,
             charge_kind=charge_kind,
+            climate_enabled=(self.departure_climate_mode != "off"),
+            allow_reschedule_while_charging=allow_reschedule_while_charging,
+        )
+
+    def evaluate_charge_plan(
+        self,
+        now: datetime | None = None,
+        *,
+        allow_reschedule_while_charging: bool = False,
+    ) -> DesiredChargePlan:
+        """Evaluate desired charge schedule without waking the vehicle."""
+        ref_now = now if now is not None else dt_util.now()
+        plan = self._resolve_charge_plan(
+            ref_now,
+            mode=self._charge_window_mode,
             allow_reschedule_while_charging=allow_reschedule_while_charging,
         )
         if not allow_reschedule_while_charging:
             self._last_desired_charge_plan = plan
         return plan
+
+    def preview_smart_charge_plan(self, now: datetime | None = None) -> DesiredChargePlan:
+        """Compute pure Smart Departure preview without mutating coordinator state."""
+        ref_now = now if now is not None else dt_util.now()
+        return self._resolve_charge_plan(
+            ref_now,
+            mode="smart_departure",
+            allow_reschedule_while_charging=True,
+        )
 
     async def _async_sync_charge_desired(
         self,
@@ -2348,7 +2371,7 @@ class LepasCoordinator(DataUpdateCoordinator):
         duration_hours: int | None = None,
         days=None,
     ) -> None:
-        """Override manuale: invia subito ricarica_prog_on ignorando blocchi anti-duplicato."""
+        """Apply charging schedule according to explicit overrides or current window mode."""
         if self._timers.closing:
             return
         has_override = (
@@ -2378,25 +2401,75 @@ class LepasCoordinator(DataUpdateCoordinator):
             return
 
         now = dt_util.now()
-        eval_plan = self.evaluate_charge_plan(
-            now,
-            allow_reschedule_while_charging=not has_override,
-        )
-        if (
-            not has_override
-            and eval_plan.action == "enable"
-            and eval_plan.start_minutes is not None
-            and eval_plan.duration_minutes is not None
-        ):
-            start_min = align_charge_start_minutes(eval_plan.start_minutes)
-            dur_min = int(eval_plan.duration_minutes)
-            eff_days = self.effective_charge_days(
-                list(eval_plan.days or self.charge_days)
+
+        if not has_override and self._charge_window_mode == "off":
+            eff_days = self.effective_charge_days()
+            plan_off = self.build_charge_appoint_plan(
+                local_start_minutes=align_charge_start_minutes(self.charge_start_minutes),
+                duration_minutes=int(self.charge_duration_hours or 6) * 60,
+                local_days=eff_days,
+                switch_status=0,
             )
-            target_iso = eval_plan.target_key
-            ref_date = eval_plan.ref_date
-            self.charge_start_minutes = start_min
+            await self.async_send_command(
+                "ricarica_prog_off",
+                {"mainSwitch": 0, "chargeAppointPlans": [plan_off]},
+            )
+            if self._timers.closing:
+                return
+            self._last_synced_charge_sig = ("disable", None, None, (), "mode_off")
+            self._last_attempted_charge_sig = None
+            self.async_update_listeners()
+            return
+
+        if not has_override and self._charge_window_mode == "smart_departure":
+            eval_plan = self.evaluate_charge_plan(
+                now,
+                allow_reschedule_while_charging=True,
+            )
+            if (
+                eval_plan.action == "enable"
+                and eval_plan.start_minutes is not None
+                and eval_plan.duration_minutes is not None
+            ):
+                start_min = align_charge_start_minutes(eval_plan.start_minutes)
+                dur_min = int(eval_plan.duration_minutes)
+                eff_days = self.effective_charge_days(
+                    list(eval_plan.days or self.charge_days)
+                )
+                target_iso = eval_plan.target_key
+                ref_date = eval_plan.ref_date
+            elif eval_plan.action == "disable":
+                eff_days = self.effective_charge_days()
+                plan_off = self.build_charge_appoint_plan(
+                    local_start_minutes=align_charge_start_minutes(self.charge_start_minutes),
+                    duration_minutes=int(self.charge_duration_hours or 6) * 60,
+                    local_days=eff_days,
+                    switch_status=0,
+                )
+                await self.async_send_command(
+                    "ricarica_prog_off",
+                    {"mainSwitch": 0, "chargeAppointPlans": [plan_off]},
+                )
+                if self._timers.closing:
+                    return
+                self._last_synced_charge_sig = ("disable", None, None, (), eval_plan.reason)
+                self._last_attempted_charge_sig = None
+                self.async_update_listeners()
+                return
+            else:
+                self.async_update_listeners()
+                return
+        elif not has_override:
+            start_min = align_charge_start_minutes(self.charge_start_minutes)
+            dur_min = int(self.charge_duration_hours or 6) * 60
+            eff_days = self.effective_charge_days()
+            target_iso = "fixed"
+            ref_date = now.date()
         else:
+            eval_plan = self.evaluate_charge_plan(
+                now,
+                allow_reschedule_while_charging=False,
+            )
             dur_h = int(self.charge_duration_hours or 6)
             dur_min = dur_h * 60
             start_min = align_charge_start_minutes(self.charge_start_minutes)
@@ -2426,7 +2499,6 @@ class LepasCoordinator(DataUpdateCoordinator):
                         target_iso = occ.key
                         ref_date = occ_charge_start.date()
 
-        self._last_attempted_charge_sig = None
         plan = self.build_charge_appoint_plan(
             local_start_minutes=start_min,
             duration_minutes=dur_min,
@@ -2441,6 +2513,8 @@ class LepasCoordinator(DataUpdateCoordinator):
         if self._timers.closing:
             return
 
+        if not has_override and self._charge_window_mode == "smart_departure":
+            self.charge_start_minutes = start_min
         self._last_synced_charge_sig = (
             "enable",
             start_min,
@@ -2449,6 +2523,7 @@ class LepasCoordinator(DataUpdateCoordinator):
             target_iso,
         )
         self._last_attempted_charge_sig = None
+        self.async_update_listeners()
 
     def _current_position(self) -> dict | None:
         with self._state_lock:

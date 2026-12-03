@@ -227,7 +227,5 @@ class LepasConfigNumber(LepasEntity, RestoreNumber):
             )
             and hasattr(self.coordinator, "notify_schedule_changed")
         ):
-            self.coordinator.notify_schedule_changed(
-                sync_charge=(self._attr in ("charge_duration_hours", "home_charge_power"))
-            )
+            self.coordinator.notify_schedule_changed(sync_charge=False)
         self.async_write_ha_state()

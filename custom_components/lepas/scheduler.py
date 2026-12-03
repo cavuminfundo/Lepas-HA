@@ -209,6 +209,7 @@ class DesiredChargePlan:
     fallback_used: bool
     away_bypass_active: bool
     quick_override_active: bool
+    target_time: str | None = None
 
 
 def select_charge_departure_occurrence(
@@ -220,25 +221,25 @@ def select_charge_departure_occurrence(
     *,
     quick_clima_duration_min: int | None = None,
 ) -> tuple[DepartureOccurrence | None, bool]:
-    """Return ``(occurrence, quick_override_active)`` with quick taking priority over weekly."""
-    q_dur = (
-        clima_duration_min
-        if quick_clima_duration_min is None
-        else quick_clima_duration_min
-    )
+    """Return ``(occurrence, quick_override_active)`` using chronological earliest tie-break."""
+    valid_quick = False
+    q_min = 0
     if quick_enabled and not isinstance(quick_minutes, bool):
         try:
             q_min = int(quick_minutes)
         except (TypeError, ValueError):
             q_min = -1
-        if 0 <= q_min < 1440:
-            quick_dt = next_quick_departure_at(now, q_min)
-            return (_build_occurrence("quick", quick_dt, q_dur), True)
+        valid_quick = 0 <= q_min < 1440
 
-    weekly_occ = compute_next_occurrence(
-        now, weekly, False, quick_minutes, clima_duration_min
+    occ = compute_next_occurrence(
+        now,
+        weekly,
+        valid_quick,
+        q_min,
+        clima_duration_min,
+        quick_clima_duration_min=quick_clima_duration_min,
     )
-    return (weekly_occ, False)
+    return (occ, occ is not None and occ.source == "quick")
 
 
 def estimate_smart_charge_plan(
@@ -300,7 +301,7 @@ def estimate_smart_charge_plan(
 
     if soc >= 99.0:
         rounded_min = math.ceil(round(SMART_MIN_DURATION_MIN / step, 9)) * step
-        duration_minutes = max(SMART_MIN_DURATION_MIN, min(max_dur_min, rounded_min))
+        duration_minutes = max(SMART_MIN_DURATION_MIN, min(720, rounded_min))
         return SmartChargeEstimate(
             duration_minutes=duration_minutes,
             raw_minutes=float(SMART_MIN_DURATION_MIN),
@@ -315,7 +316,7 @@ def estimate_smart_charge_plan(
     raw_min = (missing_kwh / (pwr * eta)) * 60.0 + cv_margin
     # Round ratio before ceil so IEEE-754 representation jitter never bumps exact steps.
     rounded_min = math.ceil(round(raw_min / step, 9)) * step
-    duration_minutes = max(SMART_MIN_DURATION_MIN, min(max_dur_min, rounded_min))
+    duration_minutes = max(SMART_MIN_DURATION_MIN, min(720, rounded_min))
     return SmartChargeEstimate(
         duration_minutes=duration_minutes,
         raw_minutes=raw_min,
@@ -348,6 +349,7 @@ def resolve_desired_charge_schedule(
     power_source: str,
     charge_kind: str,
     step_minutes: int = CHARGE_DURATION_STEP_MINUTES,
+    climate_enabled: bool = True,
     allow_reschedule_while_charging: bool = False,
 ) -> DesiredChargePlan:
     """Resolve the desired charging schedule from mode, home presence, SoC, and departures."""
@@ -380,6 +382,7 @@ def resolve_desired_charge_schedule(
         fallback_used: bool = False,
         away_bypass_active: bool = False,
         quick_override_active: bool = False,
+        target_time: str | None = None,
     ) -> DesiredChargePlan:
         return DesiredChargePlan(
             action=action,
@@ -397,6 +400,7 @@ def resolve_desired_charge_schedule(
             fallback_used=fallback_used,
             away_bypass_active=away_bypass_active,
             quick_override_active=quick_override_active,
+            target_time=target_time,
         )
 
     if mode not in ("fixed", "smart_departure"):
@@ -437,6 +441,9 @@ def resolve_desired_charge_schedule(
                 quick_override_active=quick_override_active,
             )
 
+        target_at = occ.climate_start_at if climate_enabled else occ.departure_at
+        target_time_str = f"{target_at.hour:02d}:{target_at.minute:02d}"
+
         cs_val = _safe_float(charge_state)
         if cs_val == 2.0 or (
             valid_soc is not None and valid_soc >= 99.0 and is_plugged
@@ -446,6 +453,7 @@ def resolve_desired_charge_schedule(
                 reason="already_charged",
                 target_key=occ.key,
                 quick_override_active=quick_override_active,
+                target_time=target_time_str,
             )
         if cs_val == 1.0 and not allow_reschedule_while_charging:
             return _plan(
@@ -453,6 +461,7 @@ def resolve_desired_charge_schedule(
                 reason="charging_active",
                 target_key=occ.key,
                 quick_override_active=quick_override_active,
+                target_time=target_time_str,
             )
 
         est = estimate_smart_charge_plan(
@@ -465,15 +474,16 @@ def resolve_desired_charge_schedule(
             step_minutes=step_minutes,
         )
         raw_start = (
-            occ.departure_at.hour * 60 + occ.departure_at.minute - est.duration_minutes
+            target_at.hour * 60 + target_at.minute - est.duration_minutes
         ) % 1440
         floor_delta = raw_start - align_charge_start_minutes(
             raw_start, step=CHARGE_START_STEP_MINUTES
         )
         smart_start_at = shift_minutes(
-            occ.departure_at, -(est.duration_minutes + floor_delta)
+            target_at, -(est.duration_minutes + floor_delta)
         )
 
+        # Keep occ.departure_at upper bound so pre-climate window never schedules in the past.
         if now >= smart_start_at and now < occ.departure_at:
             return _plan(
                 action="disable",
@@ -483,6 +493,7 @@ def resolve_desired_charge_schedule(
                 soc_used=est.soc_used,
                 fallback_used=est.fallback_used,
                 quick_override_active=quick_override_active,
+                target_time=target_time_str,
             )
 
         if (smart_start_at - now) > timedelta(minutes=SMART_24H_WINDOW_MAX_MINUTES):
@@ -494,6 +505,7 @@ def resolve_desired_charge_schedule(
                 soc_used=est.soc_used,
                 fallback_used=est.fallback_used,
                 quick_override_active=quick_override_active,
+                target_time=target_time_str,
             )
 
         return _plan(
@@ -508,6 +520,7 @@ def resolve_desired_charge_schedule(
             soc_used=est.soc_used,
             fallback_used=est.fallback_used,
             quick_override_active=quick_override_active,
+            target_time=target_time_str,
         )
 
     return _plan(

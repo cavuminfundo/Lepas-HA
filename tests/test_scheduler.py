@@ -31,6 +31,7 @@ from custom_components.lepas.scheduler import (
     compute_charge_start_for_departure,
     compute_charge_window,
     compute_next_occurrence,
+    estimate_smart_charge_plan,
     parse_days_input,
     preset_for_days,
     resolve_desired_charge_schedule,
@@ -477,13 +478,13 @@ async def test_charge_sync_quick_immediate_and_notify_schedule_changed(hass, mon
     listener_hits = []
     unsub = coord.async_add_listener(lambda: listener_hits.append(coord.charge_start_minutes))
     try:
-        # async_set_quick_departure with sync_charging=True sends immediately
+        # async_set_quick_departure with sync_charging=True sends immediately (18:00 - 15m preclimate - 6h = 11:45)
         await coord.async_set_quick_departure(18 * 60, enabled=True, sync_charging=True)
-        assert coord.charge_start_minutes == 12 * 60
-        assert listener_hits[-1] == 12 * 60
+        assert coord.charge_start_minutes == 11 * 60 + 45
+        assert listener_hits[-1] == 11 * 60 + 45
         assert len(sent) == 1
         assert sent[0][0] == "ricarica_prog_on"
-        assert sent[0][1]["chargeAppointPlans"][0]["startTime"] == 12 * 60
+        assert sent[0][1]["chargeAppointPlans"][0]["startTime"] == 11 * 60 + 45
         assert sent[0][1]["chargeAppointPlans"][0]["timeConsuming"] == 360
 
         # Calling notify_schedule_changed(sync_charge=True) with same state is deduplicated
@@ -491,13 +492,13 @@ async def test_charge_sync_quick_immediate_and_notify_schedule_changed(hass, mon
         await hass.async_block_till_done(wait_background_tasks=True)
         assert len(sent) == 1
 
-        # Changing quick time triggers immediate background sync
+        # Changing quick time triggers immediate background sync (19:00 - 15m preclimate - 6h = 12:45)
         coord.quick_departure_minutes = 19 * 60
         coord.notify_schedule_changed(sync_charge=True)
         await hass.async_block_till_done(wait_background_tasks=True)
-        assert coord.charge_start_minutes == 13 * 60
+        assert coord.charge_start_minutes == 12 * 60 + 45
         assert len(sent) == 2
-        assert sent[1][1]["chargeAppointPlans"][0]["startTime"] == 13 * 60
+        assert sent[1][1]["chargeAppointPlans"][0]["startTime"] == 12 * 60 + 45
     finally:
         unsub()
 
@@ -800,13 +801,13 @@ def test_quick_clima_duration_min_isolated_from_weekly(monkeypatch):
     assert occ_zero is not None
     assert occ_zero.climate_start_at == datetime(2026, 11, 16, 7, 0, tzinfo=tz)
 
-    # select_charge_departure_occurrence applies quick_clima_duration_min only to quick
+    # select_charge_departure_occurrence applies quick_clima_duration_min only when quick wins chronologically
     sel_q, q_active = select_charge_departure_occurrence(
-        now, weekly, True, 9 * 60, 20, quick_clima_duration_min=5
+        now, weekly, True, 7 * 60, 20, quick_clima_duration_min=5
     )
     assert q_active is True
     assert sel_q is not None and sel_q.source == "quick"
-    assert sel_q.climate_start_at == datetime(2026, 11, 16, 8, 55, tzinfo=tz)
+    assert sel_q.climate_start_at == datetime(2026, 11, 16, 6, 55, tzinfo=tz)
 
     sel_w, w_active = select_charge_departure_occurrence(
         now, weekly_earlier, False, 9 * 60, 20, quick_clima_duration_min=5
@@ -842,7 +843,7 @@ def test_quick_clima_duration_min_isolated_from_weekly(monkeypatch):
         charge_days=[1],
         weekly=weekly,
         quick_enabled=True,
-        quick_minutes=9 * 60,
+        quick_minutes=7 * 60,
         clima_duration_min=20,
         quick_clima_duration_min=5,
         soc_pct=50.0,
@@ -853,7 +854,7 @@ def test_quick_clima_duration_min_isolated_from_weekly(monkeypatch):
         charge_kind="ac",
     )
     assert plan_q.quick_override_active is True
-    assert calls[-1] == (5, "quick", datetime(2026, 11, 16, 8, 55, tzinfo=tz))
+    assert calls[-1] == (5, "quick", datetime(2026, 11, 16, 6, 55, tzinfo=tz))
 
     plan_w = resolve_desired_charge_schedule(
         now=now,
@@ -915,3 +916,161 @@ async def test_quick_departure_preclimate_duration_decoupled_from_weekly(hass, m
         ("sedile_guida_caldo", {"times": "5"}),
         ("volante_caldo", None),
     ]
+
+
+def test_estimate_smart_charge_plan_technical_cap_720_vs_fallback():
+    # Valid SoC 20% at 2.3 kW exceeds max_duration_hours=6 (360 min) up to 465 min (technical cap 720)
+    est_20 = estimate_smart_charge_plan(
+        soc_pct=20.0,
+        degraded_battery=False,
+        capacity_kwh=18.4,
+        power_kw=2.3,
+        charge_kind="ac",
+        max_duration_hours=6,
+    )
+    assert est_20.fallback_used is False
+    assert est_20.soc_used == 20.0
+    assert est_20.duration_minutes == 465
+
+    # Valid SoC on huge pack still caps at technical ceiling 720 min
+    est_cap = estimate_smart_charge_plan(
+        soc_pct=0.0,
+        degraded_battery=False,
+        capacity_kwh=50.0,
+        power_kw=2.3,
+        charge_kind="ac",
+        max_duration_hours=6,
+    )
+    assert est_cap.fallback_used is False
+    assert est_cap.duration_minutes == 720
+
+    # Fallback branches (soc_pct=None or degraded_battery=True) still use max_duration_hours * 60
+    est_none = estimate_smart_charge_plan(
+        soc_pct=None,
+        degraded_battery=False,
+        capacity_kwh=18.4,
+        power_kw=2.3,
+        charge_kind="ac",
+        max_duration_hours=6,
+    )
+    assert est_none.fallback_used is True
+    assert est_none.soc_used is None
+    assert est_none.duration_minutes == 360
+
+    est_deg = estimate_smart_charge_plan(
+        soc_pct=20.0,
+        degraded_battery=True,
+        capacity_kwh=18.4,
+        power_kw=2.3,
+        charge_kind="ac",
+        max_duration_hours=6,
+    )
+    assert est_deg.fallback_used is True
+    assert est_deg.soc_used is None
+    assert est_deg.duration_minutes == 360
+
+
+def test_select_charge_departure_occurrence_chronological_and_bool_guard():
+    tz = ZoneInfo("Europe/Rome")
+    now = datetime(2026, 11, 26, 20, 0, tzinfo=tz)  # Thursday
+    weekly = {5: (True, 8 * 60)}  # Friday 08:00
+
+    # Weekly earlier (08:00) than quick (10:00) -> weekly wins
+    occ_w, ov_w = select_charge_departure_occurrence(
+        now, weekly, quick_enabled=True, quick_minutes=10 * 60, clima_duration_min=15
+    )
+    assert ov_w is False
+    assert occ_w is not None and occ_w.source == "weekly"
+    assert occ_w.departure_at == datetime(2026, 11, 27, 8, 0, tzinfo=tz)
+
+    # Exact tie <= (08:00 vs 08:00) -> quick wins
+    occ_tie, ov_tie = select_charge_departure_occurrence(
+        now, weekly, quick_enabled=True, quick_minutes=8 * 60, clima_duration_min=15
+    )
+    assert ov_tie is True
+    assert occ_tie is not None and occ_tie.source == "quick"
+    assert occ_tie.departure_at == datetime(2026, 11, 27, 8, 0, tzinfo=tz)
+
+    # Quick earlier (07:00) than weekly (08:00) -> quick wins
+    occ_q, ov_q = select_charge_departure_occurrence(
+        now, weekly, quick_enabled=True, quick_minutes=7 * 60, clima_duration_min=15
+    )
+    assert ov_q is True
+    assert occ_q is not None and occ_q.source == "quick"
+
+    # Rejects bool / invalid quick_minutes safely and falls back to weekly
+    for bad_quick in (True, False, "bad", None, -1, 1440):
+        occ_bad, ov_bad = select_charge_departure_occurrence(
+            now,
+            weekly,
+            quick_enabled=True,
+            quick_minutes=bad_quick,  # type: ignore[arg-type]
+            clima_duration_min=15,
+        )
+        assert ov_bad is False
+        assert occ_bad is not None and occ_bad.source == "weekly"
+
+
+def test_resolve_desired_charge_schedule_climate_target_and_preclimate_late_plug_in():
+    tz = ZoneInfo("Europe/Rome")
+    weekly = {5: (True, 7 * 60)}  # Friday 07:00
+    base = {
+        "mode": "smart_departure",
+        "at_home": True,
+        "is_plugged": True,
+        "charge_state": 0,
+        "charge_start_minutes": 23 * 60,
+        "charge_duration_hours": 6,
+        "charge_days": [5],
+        "weekly": weekly,
+        "quick_enabled": False,
+        "quick_minutes": 18 * 60,
+        "clima_duration_min": 15,
+        "soc_pct": 80.0,  # 135 min
+        "degraded_battery": False,
+        "capacity_kwh": 18.4,
+        "power_kw": 2.3,
+        "power_source": "manual",
+        "charge_kind": "ac",
+    }
+
+    # climate_enabled=True -> target_at = 06:45, start = 04:30 (270)
+    plan_cli = resolve_desired_charge_schedule(
+        now=datetime(2026, 11, 26, 20, 0, tzinfo=tz),
+        climate_enabled=True,
+        **base,
+    )
+    assert plan_cli.action == "enable"
+    assert plan_cli.target_time == "06:45"
+    assert plan_cli.start_minutes == 4 * 60 + 30
+    assert plan_cli.duration_minutes == 135
+
+    # climate_enabled=False -> target_at = 07:00, start = 04:45 (285)
+    plan_nocli = resolve_desired_charge_schedule(
+        now=datetime(2026, 11, 26, 20, 0, tzinfo=tz),
+        climate_enabled=False,
+        **base,
+    )
+    assert plan_nocli.action == "enable"
+    assert plan_nocli.target_time == "07:00"
+    assert plan_nocli.start_minutes == 4 * 60 + 45
+
+    # Inside pre-climate window [06:45, 07:00) -> late_plug_in (never enable in the past)
+    plan_precli = resolve_desired_charge_schedule(
+        now=datetime(2026, 11, 27, 6, 50, tzinfo=tz),
+        climate_enabled=True,
+        **base,
+    )
+    assert plan_precli.action == "disable"
+    assert plan_precli.reason == "late_plug_in"
+    assert plan_precli.target_time == "06:45"
+
+    # already_charged also exposes target_time when an occurrence exists
+    plan_done = resolve_desired_charge_schedule(
+        now=datetime(2026, 11, 26, 20, 0, tzinfo=tz),
+        climate_enabled=True,
+        **{**base, "charge_state": 2},
+    )
+    assert plan_done.action == "noop"
+    assert plan_done.reason == "already_charged"
+    assert plan_done.target_time == "06:45"

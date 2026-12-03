@@ -163,6 +163,6 @@ class LepasChargeWindowModeSelect(LepasEntity, SelectEntity, RestoreEntity):
         if option not in CHARGE_WINDOW_MODES:
             raise ValueError(f"Unsupported charge window mode: {option!r}")
         self.coordinator.set_charge_window_mode(
-            option, from_restore=False, sync_charge=True
+            option, from_restore=False, sync_charge=False
         )
         self.async_write_ha_state()

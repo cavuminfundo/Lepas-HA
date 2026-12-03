@@ -1460,11 +1460,14 @@ test("Direct 1-tap actions call hass.callService immediately (non-destructive st
   card.shadowRoot.querySelector('[data-action-id="quick_departure_toggle"]').click();
   // Number set_value (climate duration 20 or 30)
   card.shadowRoot.querySelector('[data-action-id="climate_duration"][data-value="30"]').click();
-  // Time set_value
+  // Immediate time set_value (non-draft departure time)
+  const quickDepInput = card.shadowRoot.querySelector('[data-entity-input="time.lepas_quick_departure_time"]');
+  quickDepInput.value = "08:15";
+  quickDepInput.dispatchEvent(new Event("change", { bubbles: true }));
+  // Draft charging controls stay local (0 service calls until apply_charging_schedule confirm)
   const startInput = card.shadowRoot.querySelector('[data-entity-input="time.lepas_charge_start_time"]');
   startInput.value = "01:30";
   startInput.dispatchEvent(new Event("change", { bubbles: true }));
-  // Charge days chip toggle -> lepas.set_charging_schedule (apply: false)
   const daySatChip = card.shadowRoot.querySelector('[data-charge-day="6"]');
   assert.ok(daySatChip, "Saturday charge-day chip missing");
   daySatChip.click();
@@ -1479,17 +1482,12 @@ test("Direct 1-tap actions call hass.callService immediately (non-destructive st
   assert.ok(sigs.includes("switch.turn_on:switch.lepas_driver_seat_heating"));
   assert.ok(sigs.includes("switch.turn_on:switch.lepas_quick_departure"));
   assert.ok(sigs.includes("number.set_value:number.lepas_climate_duration"));
-  assert.ok(sigs.includes("time.set_value:time.lepas_charge_start_time"));
-  assert.ok(
-    hass.calls.some(
-      (c) =>
-        c.domain === "lepas" &&
-        c.service === "set_charging_schedule" &&
-        c.data.apply === false &&
-        Array.isArray(c.data.days) &&
-        c.data.days.join(",") === "1,2,3,4,5,6"
-    )
-  );
+  assert.ok(sigs.includes("time.set_value:time.lepas_quick_departure_time"));
+  assert.equal(sigs.includes("time.set_value:time.lepas_charge_start_time"), false);
+  assert.equal(hass.calls.some((c) => c.domain === "lepas" && c.service === "set_charging_schedule"), false);
+  assert.equal(card._chargeDraftDirty, true);
+  assert.equal(card._chargeDraft.startTime, "01:30");
+  assert.equal(card._chargeDraft.days.join(","), "1,2,3,4,5,6");
 });
 
 test("State, focus preservation on set hass(), and rejected callService error banner", async () => {
@@ -1888,7 +1886,7 @@ test("v1.20.0 formatMetric strips .00 on odometer km even with hass.formatEntity
   assert.equal(card.shadowRoot.querySelector('[data-bind="awayEnergyBadge"]'), null);
 });
 
-test("v1.20.0 Scheduled Charging L-D chips, single-day guard, presets, onFailure fallback/error, and manual vs departure mode", async () => {
+test("v1.20.0 Scheduled Charging L-D chips, single-day guard, draft badge, confirm apply + error preserve, and manual vs departure mode", async () => {
   const h = LepasCard._helpers;
   assert.deepEqual(h.computeToggleDays([3], 3), [3], "computeToggleDays single-day guard must keep [3]");
   assert.equal(h.presetForDays([6, 7]), "weekend");
@@ -1919,76 +1917,69 @@ test("v1.20.0 Scheduled Charging L-D chips, single-day guard, presets, onFailure
   assert.equal(card.shadowRoot.querySelector('[data-charge-day="7"]').classList.contains("is-active"), false);
 
   const heroStageBefore = card.shadowRoot.querySelector(".hero-stage");
+  const syncBadge = card.shadowRoot.querySelector('[data-bind="schedSyncBadge"]');
 
-  // Tap day 6 -> optimistic update + lepas.set_charging_schedule(apply=false) without DOM rebuild or tab reset
+  // Tap day 6 -> draft update only (0 callService), badge becomes amber "Da applicare", no DOM rebuild or tab reset
   card.shadowRoot.querySelector('[data-charge-day="6"]').click();
-  await Promise.resolve();
   assert.equal(card.shadowRoot.querySelector(".hero-stage"), heroStageBefore);
   assert.equal(card.shadowRoot.querySelector('[data-tab="charging"]').classList.contains("is-active"), true);
   assert.equal(card.shadowRoot.querySelector('[data-charge-day="6"]').classList.contains("is-active"), true);
+  assert.equal(hass.calls.length, 0);
+  assert.equal(card._chargeDraftDirty, true);
+  assert.equal(syncBadge.textContent, "Da applicare");
+  assert.equal(syncBadge.classList.contains("is-amber"), true);
+
+  // Reverting day 6 back clears _chargeDraftDirty and restores "Sincronizzato"
+  card.shadowRoot.querySelector('[data-charge-day="6"]').click();
+  assert.equal(card._chargeDraftDirty, false);
+  assert.equal(syncBadge.textContent, "Sincronizzato");
+  assert.equal(syncBadge.classList.contains("is-emerald"), true);
+
+  // Preset buttons (.preset-row / [data-charge-preset]) must NOT exist; day 6 + day 7 draft -> all_days on confirm
+  assert.equal(card.shadowRoot.querySelectorAll("[data-charge-preset]").length, 0);
+  assert.equal(card.shadowRoot.querySelector(".preset-row"), null);
+  card.shadowRoot.querySelector('[data-charge-day="6"]').click();
+  card.shadowRoot.querySelector('[data-charge-day="7"]').click();
+  assert.equal(hass.calls.length, 0);
+
+  card.shadowRoot.querySelector('[data-bind="applySchedBtn"]').click();
+  card.shadowRoot.querySelector('[data-dialog-action="confirm"]').click();
+  await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(hass.calls[0], {
     domain: "lepas",
     service: "set_charging_schedule",
-    data: { days: [1, 2, 3, 4, 5, 6], apply: false },
+    data: { start_time: "23:00", duration_hours: 6, days: [1, 2, 3, 4, 5, 6, 7], apply: false },
   });
-
-  // Preset buttons (.preset-row / [data-charge-preset]) must NOT exist; day 7 toggles to all_days
-  assert.equal(card.shadowRoot.querySelectorAll("[data-charge-preset]").length, 0);
-  assert.equal(card.shadowRoot.querySelector(".preset-row"), null);
-  card.shadowRoot.querySelector('[data-charge-day="7"]').click();
-  await Promise.resolve();
   assert.deepEqual(hass.calls[1], {
-    domain: "lepas",
-    service: "set_charging_schedule",
-    data: { days: [1, 2, 3, 4, 5, 6, 7], apply: false },
+    domain: "button",
+    service: "press",
+    data: { entity_id: "button.lepas_apply_charging_schedule" },
   });
+  assert.equal(card._chargeDraftDirty, false);
 
-  // Fallback when set_charging_schedule fails with "service not found" and days match preset "weekend"
-  rejectError = new Error("Service lepas.set_charging_schedule not found");
-  const cardFb = createCard({ default_tab: "charging" }, makeFullHass({
-    "select.lepas_charge_days": makeState("select.lepas_charge_days", "custom", {
-      options: ["all_days", "weekdays", "weekend", "mon_wed_fri", "tue_thu_sat", "custom"],
-      days: [6],
-    }),
+  // Error on set_charging_schedule stops before button.press, preserves _chargeDraft, and shows error banner
+  const cardErr = createCard({ default_tab: "charging" }, makeFullHass({
+    "switch.lepas_sync_charge_to_departure": makeState("switch.lepas_sync_charge_to_departure", "off"),
   }, "it"));
-  cardFb._hass.callService = (domain, service, data) => {
-    cardFb._hass.calls.push({ domain, service, data });
-    if (domain === "lepas" && service === "set_charging_schedule") {
-      return Promise.reject(rejectError);
-    }
-    return Promise.resolve();
-  };
-  cardFb.shadowRoot.querySelector('[data-charge-day="7"]').click();
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.ok(
-    cardFb._hass.calls.some(
-      (c) =>
-        c.domain === "select" &&
-        c.service === "select_option" &&
-        c.data.entity_id === "select.lepas_charge_days" &&
-        c.data.option === "weekend"
-    ),
-    "Must fallback to select.select_option when set_charging_schedule service not found"
-  );
-
-  // Generic error clears optimistic days back to entity state and shows error banner
-  const cardErr = createCard({ default_tab: "charging" }, makeFullHass({}, "it"));
   cardErr._hass.callService = (domain, service, data) => {
     cardErr._hass.calls.push({ domain, service, data });
     if (domain === "lepas") return Promise.reject(new Error("Gateway busy"));
     return Promise.resolve();
   };
   cardErr.shadowRoot.querySelector('[data-charge-day="6"]').click();
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.equal(cardErr.shadowRoot.querySelector('[data-charge-day="6"]').classList.contains("is-active"), false);
+  cardErr.shadowRoot.querySelector('[data-bind="applySchedBtn"]').click();
+  cardErr.shadowRoot.querySelector('[data-dialog-action="confirm"]').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(cardErr._hass.calls.length, 1);
+  assert.equal(cardErr.shadowRoot.querySelector('[data-charge-day="6"]').classList.contains("is-active"), true);
+  assert.equal(cardErr._chargeDraftDirty, true);
   const errEl = cardErr.shadowRoot.querySelector('[role="alert"].error-banner');
   assert.equal(errEl.classList.contains("hidden"), false);
   assert.ok(errEl.textContent.includes("Gateway busy"));
 
-  // Single-day guard in DOM: tapping the sole active day [3] never sends days: []
+  // Single-day guard in DOM: tapping the sole active day [3] never empties days
   const singleHass = makeFullHass({
+    "switch.lepas_sync_charge_to_departure": makeState("switch.lepas_sync_charge_to_departure", "off"),
     "select.lepas_charge_days": makeState("select.lepas_charge_days", "custom", {
       options: ["all_days", "weekdays", "weekend", "mon_wed_fri", "tue_thu_sat", "custom"],
       days: [3],
@@ -1996,27 +1987,20 @@ test("v1.20.0 Scheduled Charging L-D chips, single-day guard, presets, onFailure
   }, "it");
   const singleCard = createCard({ default_tab: "charging" }, singleHass);
   singleCard.shadowRoot.querySelector('[data-charge-day="3"]').click();
-  await Promise.resolve();
   assert.equal(singleCard.shadowRoot.querySelector('[data-charge-day="3"]').classList.contains("is-active"), true);
-  assert.equal(
-    singleHass.calls.some((c) => Array.isArray(c.data && c.data.days) && c.data.days.length === 0),
-    false,
-    "Must NEVER send days: []"
-  );
+  assert.deepEqual(singleCard._chargeDraft.days, [3]);
 
-  // Segmented mode: manual vs departure
+  // Legacy segmented mode: manual vs departure when charge_window_mode is absent
   const manualBox = card.shadowRoot.querySelector(".manual-charge-box");
   const depBox = card.shadowRoot.querySelector(".departure-charge-box");
   assert.ok(manualBox && depBox);
   assert.equal(manualBox.classList.contains("hidden"), false);
   assert.equal(depBox.classList.contains("hidden"), true);
 
-  // Tapping manual when already off is a no-op
   const beforeManualCalls = hass.calls.length;
   card.shadowRoot.querySelector('[data-charge-mode="manual"]').click();
   assert.equal(hass.calls.length, beforeManualCalls);
 
-  // Tapping departure when off calls switch.turn_on
   card.shadowRoot.querySelector('[data-charge-mode="departure"]').click();
   await Promise.resolve();
   assert.deepEqual(hass.calls[beforeManualCalls], {
@@ -2025,7 +2009,6 @@ test("v1.20.0 Scheduled Charging L-D chips, single-day guard, presets, onFailure
     data: { entity_id: "switch.lepas_sync_charge_to_departure" },
   });
 
-  // When sync_charge_to_departure is ON, .departure-charge-box is visible and shows planned_charge_start "01:00"
   const depHass = makeFullHass({
     "switch.lepas_sync_charge_to_departure": makeState("switch.lepas_sync_charge_to_departure", "on"),
     "sensor.lepas_next_departure": makeState("sensor.lepas_next_departure", "Domani mer 07:30", {
@@ -2037,7 +2020,6 @@ test("v1.20.0 Scheduled Charging L-D chips, single-day guard, presets, onFailure
   assert.equal(card.shadowRoot.querySelector(".departure-charge-box").classList.contains("hidden"), false);
   assert.ok(card.shadowRoot.querySelector(".departure-charge-box").textContent.includes("01:00"));
 
-  // Tapping manual when on calls switch.turn_off
   card.shadowRoot.querySelector('[data-charge-mode="manual"]').click();
   await Promise.resolve();
   assert.deepEqual(depHass.calls[0], {
@@ -2606,22 +2588,25 @@ test("v1.22.0 CONFIRM_ACTIONS helper contract, dynamic departure label, fail-clo
   assert.equal(depCard.shadowRoot.querySelector('dialog[data-bind="confirmDialog"]').open, false, "structKey rebuild must fail-closed close modal");
   assert.equal(hassDepOn.calls.length, 0);
 
-  // Remaining non-destructive stateful switches/macros stay 1-tap immediate
+  // Remaining non-destructive stateful switches/macros stay 1-tap immediate; scheduled_charging_toggle is replaced by read-only schedCarStatusBar
   const hassStateful = makeFullHass({
     "switch.lepas_battery_pack_heat": makeState("switch.lepas_battery_pack_heat", "off"),
     "switch.lepas_sync_battery_heat_to_departure": makeState("switch.lepas_sync_battery_heat_to_departure", "off"),
   }, "it");
   const stCard = createCard({}, hassStateful);
   const stDlg = stCard.shadowRoot.querySelector('dialog[data-bind="confirmDialog"]');
+  assert.equal(stCard.shadowRoot.querySelector('[data-bind="schedToggleBtn"]'), null);
+  assert.equal(stCard.shadowRoot.querySelector('[data-action-id="scheduled_charging_toggle"]'), null);
+  const carBar = stCard.shadowRoot.querySelector('[data-bind="schedCarStatusBar"]');
+  assert.ok(carBar && !carBar.hasAttribute("data-action-id"));
   stCard.shadowRoot.querySelector('[data-action-id="cool_everything"]').click();
   stCard.shadowRoot.querySelector('[data-action-id="heat_everything"]').click();
   stCard.shadowRoot.querySelector('[data-action-id="charging_toggle"]').click();
-  stCard.shadowRoot.querySelector('[data-action-id="scheduled_charging_toggle"]').click();
   stCard.shadowRoot.querySelector('[data-action-id="battery_pack_heat_toggle"]').click();
   stCard.shadowRoot.querySelector('[data-action-id="sync_battery_heat_toggle"]').click();
   await Promise.resolve();
   assert.equal(stDlg.open, false);
-  assert.equal(hassStateful.calls.length, 6);
+  assert.equal(hassStateful.calls.length, 5);
 });
 
 test("v1.22.0 formatCommandOutcome and cmdResultBadge concise outcome in IT/EN/NL without raw debug strings + 5m TTL", async () => {
@@ -5453,18 +5438,36 @@ test("Smart charging window mode selector, contextual badges, home power row, an
   assert.equal(root.querySelector('[data-bind="manualChargeBox"]').classList.contains("hidden"), true);
   assert.equal(root.querySelector('[data-bind="departureChargeBox"]').classList.contains("hidden"), false);
 
-  // Clicking "fixed" calls select.select_option without confirmation dialog
+  // Clicking "fixed" updates local draft ONLY (0 callService), shows manualChargeBox + amber "Da applicare"
   const confirmDlg = root.querySelector('dialog[data-bind="confirmDialog"]');
+  const syncBadge = root.querySelector('[data-bind="schedSyncBadge"]');
   root.querySelector('[data-charge-window-mode="fixed"]').click();
-  await Promise.resolve();
   assert.equal(confirmDlg.open, false);
+  assert.equal(hassIt.calls.length, 0);
+  assert.equal(card._chargeDraftDirty, true);
+  assert.equal(syncBadge.textContent, "Da applicare");
+  assert.equal(syncBadge.classList.contains("is-amber"), true);
+  assert.equal(root.querySelector('[data-charge-window-mode="fixed"]').classList.contains("is-active"), true);
+  assert.equal(root.querySelector('[data-bind="manualChargeBox"]').classList.contains("hidden"), false);
+  assert.equal(root.querySelector('[data-bind="departureChargeBox"]').classList.contains("hidden"), true);
+
+  // Applying "fixed" via applySchedBtn + confirm calls select.select_option FIRST, then button.press
+  root.querySelector('[data-bind="applySchedBtn"]').click();
+  assert.equal(confirmDlg.open, true);
+  root.querySelector('[data-dialog-action="confirm"]').click();
+  await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(hassIt.calls[0], {
     domain: "select",
     service: "select_option",
     data: { entity_id: "select.lepas_charge_window_mode", option: "fixed" },
   });
+  assert.deepEqual(hassIt.calls[1], {
+    domain: "button",
+    service: "press",
+    data: { entity_id: "button.lepas_apply_charging_schedule" },
+  });
 
-  // Switching state to "fixed" shows manualChargeBox and hides departureChargeBox (when no quick_override_active)
+  // Switching state to "fixed" keeps manualChargeBox visible and departureChargeBox hidden
   card.hass = makeSmartHass({
     "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "fixed", {
       options: ["off", "fixed", "smart_departure"],
@@ -5487,14 +5490,26 @@ test("Smart charging window mode selector, contextual badges, home power row, an
   assert.equal(root.querySelector('[data-bind="manualChargeBox"]').classList.contains("hidden"), false);
   assert.equal(root.querySelector('[data-bind="departureChargeBox"]').classList.contains("hidden"), true);
 
-  // Clicking "off" calls select.select_option with option: "off"
+  // Clicking "off" updates draft (0 calls) + shows schedOffBox + keeps applySchedBtn visible as "Disattiva programmazione"
   card._hass.calls.length = 0;
+  card._cooldowns = {};
   root.querySelector('[data-charge-window-mode="off"]').click();
-  await Promise.resolve();
+  assert.equal(card._hass.calls.length, 0);
+  assert.equal(root.querySelector('[data-bind="schedOffBox"]').hidden, false);
+  assert.equal(root.querySelector('[data-bind="applySchedBtn"]').hidden, false);
+  assert.ok(root.querySelector('[data-bind="applySchedBtn"]').textContent.includes("Disattiva programmazione"));
+  root.querySelector('[data-bind="applySchedBtn"]').click();
+  root.querySelector('[data-dialog-action="confirm"]').click();
+  await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(card._hass.calls[0], {
     domain: "select",
     service: "select_option",
     data: { entity_id: "select.lepas_charge_window_mode", option: "off" },
+  });
+  assert.deepEqual(card._hass.calls[1], {
+    domain: "button",
+    service: "press",
+    data: { entity_id: "button.lepas_apply_charging_schedule" },
   });
 
   // 2. Contextual badges: hidden when inactive, shown per attribute condition (IT + EN)
@@ -5740,13 +5755,20 @@ test("Smart charging window mode selector, contextual badges, home power row, an
   assert.equal(liveHpInput.disabled, false, "home_charge_power input must stay enabled when car_in_use is true");
   assert.equal(liveHpInput.classList.contains("is-car-in-use"), false);
 
-  // Interactive even while car_in_use is true
+  // Interactive even while car_in_use is true (applySchedBtn stays enabled too)
+  const applySchedBtnCarInUse = root.querySelector('[data-bind="applySchedBtn"]');
+  assert.equal(applySchedBtnCarInUse.disabled, false, "applySchedBtn must stay enabled when car_in_use is true");
+  assert.equal(applySchedBtnCarInUse.classList.contains("is-car-in-use"), false);
   root.querySelector('[data-charge-window-mode="fixed"]').click();
   root.querySelector('[data-home-power-auto="off"]').click();
   liveHpInput.value = "3.7";
   liveHpInput.dispatchEvent(new Event("change", { bubbles: true }));
   await Promise.resolve();
-  assert.equal(carInUseHass.calls.length, 3);
+  assert.equal(carInUseHass.calls.length, 2);
+  applySchedBtnCarInUse.click();
+  root.querySelector('[data-dialog-action="confirm"]').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(carInUseHass.calls.length, 4);
 
   // Transition car_in_use: true -> false on SAME rendered instance keeps controls enabled and working
   const parkedAfterDriveHass = makeSmartHass({
@@ -5762,6 +5784,7 @@ test("Smart charging window mode selector, contextual badges, home power row, an
       car_in_use: false,
     }),
   }, "it");
+  card._cooldowns = {};
   card.hass = parkedAfterDriveHass;
   for (const btn of root.querySelectorAll("[data-charge-window-mode]")) {
     assert.equal(btn.disabled, false);
@@ -5772,12 +5795,21 @@ test("Smart charging window mode selector, contextual badges, home power row, an
     assert.equal(btn.classList.contains("is-car-in-use"), false);
   }
   assert.equal(root.querySelector('[data-entity-input="number.lepas_home_charge_power"]').disabled, false);
+  assert.equal(root.querySelector('[data-bind="applySchedBtn"]').disabled, false);
   root.querySelector('[data-charge-window-mode="off"]').click();
-  await Promise.resolve();
+  assert.equal(parkedAfterDriveHass.calls.length, 0);
+  root.querySelector('[data-bind="applySchedBtn"]').click();
+  root.querySelector('[data-dialog-action="confirm"]').click();
+  await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(parkedAfterDriveHass.calls[0], {
     domain: "select",
     service: "select_option",
     data: { entity_id: "select.lepas_charge_window_mode", option: "off" },
+  });
+  assert.deepEqual(parkedAfterDriveHass.calls[1], {
+    domain: "button",
+    service: "press",
+    data: { entity_id: "button.lepas_apply_charging_schedule" },
   });
 });
 
@@ -5963,8 +5995,8 @@ test("homePowerSummary Auto fallback labels (IT/EN/NL) and optimistic Auto <-> M
   assert.ok(root.querySelector('[role="alert"].error-banner').textContent.includes("Switch failed"));
 });
 
-test("focusout resync and syncInputVal pending guard for time and number inputs", async () => {
-  const makeInputHass = (timeVal = "23:00:00", powerVal = "2.3") => makeFullHass({
+test("focusout resync and syncInputVal pending guard for time and number inputs + chargeStartTime draft guard", async () => {
+  const makeInputHass = (timeVal = "23:00:00", powerVal = "2.3", quickTimeVal = "07:30:00") => makeFullHass({
     "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "fixed", {
       options: ["off", "fixed", "smart_departure"],
     }),
@@ -5975,35 +6007,53 @@ test("focusout resync and syncInputVal pending guard for time and number inputs"
       unit_of_measurement: "kW",
     }),
     "time.lepas_charge_start_time": makeState("time.lepas_charge_start_time", timeVal),
+    "time.lepas_quick_departure_time": makeState("time.lepas_quick_departure_time", quickTimeVal),
   }, "it");
 
-  const card = createCard({ layout: "compact", default_tab: "charging" }, makeInputHass("23:00:00", "2.3"));
+  const card = createCard({ layout: "compact", default_tab: "charging" }, makeInputHass("23:00:00", "2.3", "07:30:00"));
   const root = card.shadowRoot;
-  const timeInput = root.querySelector('[data-entity-input="time.lepas_charge_start_time"]');
+  const chgTimeInput = root.querySelector('[data-entity-input="time.lepas_charge_start_time"]');
+  const quickTimeInput = root.querySelector('[data-entity-input="time.lepas_quick_departure_time"]');
   const hpInput = root.querySelector('[data-entity-input="number.lepas_home_charge_power"]');
 
-  // 1. Aborted edit on time input: protected while focused, resyncs on focusout without pending
-  timeInput.focus();
-  timeInput.value = "04:15";
-  card.hass = makeInputHass("23:00:00", "2.3");
-  assert.equal(timeInput.value, "04:15");
+  // 1. Aborted edit on non-dirty chgStartTime: protected while focused, resyncs on focusout
+  chgTimeInput.focus();
+  chgTimeInput.value = "04:15";
+  card.hass = makeInputHass("23:00:00", "2.3", "07:30:00");
+  assert.equal(chgTimeInput.value, "04:15");
   root.activeElement = null;
-  timeInput.dispatchEvent(new Event("focusout", { bubbles: true, composed: true }));
-  assert.equal(timeInput.value, "23:00");
+  chgTimeInput.dispatchEvent(new Event("focusout", { bubbles: true, composed: true }));
+  assert.equal(chgTimeInput.value, "23:00");
+
+  // 1b. Committed draft on chgStartTime: protected across focusout and unrelated hass re-renders (0 callService)
+  chgTimeInput.focus();
+  chgTimeInput.value = "04:15";
+  chgTimeInput.dispatchEvent(new Event("change", { bubbles: true }));
+  assert.equal(card._hass.calls.length, 0);
+  assert.equal(card._chargeDraftDirty, true);
+  root.activeElement = null;
+  chgTimeInput.dispatchEvent(new Event("focusout", { bubbles: true, composed: true }));
+  assert.equal(chgTimeInput.value, "04:15", "focusout must preserve dirty chgStartTime draft");
+  card.hass = makeInputHass("23:00:00", "2.3", "07:30:00");
+  assert.equal(chgTimeInput.value, "04:15", "syncInputVal must preserve dirty chgStartTime draft across renders");
+  // Revert back to HA value clears dirty flag
+  chgTimeInput.value = "23:00";
+  chgTimeInput.dispatchEvent(new Event("change", { bubbles: true }));
+  assert.equal(card._chargeDraftDirty, false);
 
   // 2. Aborted edit on number input: protected while focused, resyncs on focusout without pending
   hpInput.focus();
   hpInput.value = "9.9";
-  card.hass = makeInputHass("23:00:00", "2.3");
+  card.hass = makeInputHass("23:00:00", "2.3", "07:30:00");
   assert.equal(hpInput.value, "9.9");
   root.activeElement = null;
   hpInput.dispatchEvent(new Event("focusout", { bubbles: true, composed: true }));
   assert.equal(hpInput.value, "2.3");
 
-  // 3. Committed edit in-flight: focusout + intermediate render must NOT overwrite, then settle resyncs
+  // 3. Committed edit in-flight on immediate inputs (quick_departure_time + home_charge_power): focusout + intermediate render must NOT overwrite
   let resolveTime;
   let resolveNum;
-  const pendingHass = makeInputHass("23:00:00", "2.3");
+  const pendingHass = makeInputHass("23:00:00", "2.3", "07:30:00");
   pendingHass.callService = (domain, service, data) => {
     pendingHass.calls.push({ domain, service, data });
     return new Promise((resolve) => {
@@ -6013,40 +6063,37 @@ test("focusout resync and syncInputVal pending guard for time and number inputs"
   };
   card.hass = pendingHass;
 
-  timeInput.focus();
-  timeInput.value = "04:15";
-  timeInput.dispatchEvent(new Event("change", { bubbles: true }));
+  quickTimeInput.focus();
+  quickTimeInput.value = "08:45";
+  quickTimeInput.dispatchEvent(new Event("change", { bubbles: true }));
   hpInput.focus();
   hpInput.value = "7.4";
   hpInput.dispatchEvent(new Event("change", { bubbles: true }));
 
-  // Blur both while still in-flight: _handleFocusOut must preserve pending values
   root.activeElement = null;
-  timeInput.dispatchEvent(new Event("focusout", { bubbles: true, composed: true }));
+  quickTimeInput.dispatchEvent(new Event("focusout", { bubbles: true, composed: true }));
   hpInput.dispatchEvent(new Event("focusout", { bubbles: true, composed: true }));
-  assert.equal(timeInput.value, "04:15", "focusout must not clobber pending time input");
+  assert.equal(quickTimeInput.value, "08:45", "focusout must not clobber pending time input");
   assert.equal(hpInput.value, "7.4", "focusout must not clobber pending number input");
 
-  // Intermediate hass push with stale states must NOT overwrite pending inputs
-  const staleHass = makeInputHass("23:00:00", "2.3");
+  const staleHass = makeInputHass("23:00:00", "2.3", "07:30:00");
   staleHass.callService = pendingHass.callService;
   card.hass = staleHass;
-  assert.equal(timeInput.value, "04:15", "syncInputVal must preserve pending time input across renders");
+  assert.equal(quickTimeInput.value, "08:45", "syncInputVal must preserve pending time input across renders");
   assert.equal(hpInput.value, "7.4", "syncInputVal must preserve pending number input across renders");
 
-  // Settle both -> resyncs from current hass states
-  const settledHass = makeInputHass("04:15:00", "7.4");
+  const settledHass = makeInputHass("23:00:00", "7.4", "08:45:00");
   card._hass = settledHass;
   resolveTime();
   resolveNum();
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(timeInput.value, "04:15");
+  assert.equal(quickTimeInput.value, "08:45");
   assert.equal(hpInput.value, "7.4");
 
   // Verify settle rollback when backend did not change (e.g. stale state after reject/no-op)
   let rejectTime;
-  const rollbackHass = makeInputHass("23:00:00", "2.3");
+  const rollbackHass = makeInputHass("23:00:00", "2.3", "07:30:00");
   rollbackHass.callService = (domain, service, data) => {
     rollbackHass.calls.push({ domain, service, data });
     return new Promise((_, reject) => {
@@ -6054,100 +6101,20 @@ test("focusout resync and syncInputVal pending guard for time and number inputs"
     });
   };
   card.hass = rollbackHass;
-  timeInput.focus();
-  timeInput.value = "05:30";
-  timeInput.dispatchEvent(new Event("change", { bubbles: true }));
+  quickTimeInput.focus();
+  quickTimeInput.value = "09:30";
+  quickTimeInput.dispatchEvent(new Event("change", { bubbles: true }));
   root.activeElement = null;
-  timeInput.dispatchEvent(new Event("focusout", { bubbles: true, composed: true }));
-  assert.equal(timeInput.value, "05:30");
+  quickTimeInput.dispatchEvent(new Event("focusout", { bubbles: true, composed: true }));
+  assert.equal(quickTimeInput.value, "09:30");
   rejectTime(new Error("Time rejected"));
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(timeInput.value, "23:00", "Failed time commit must resync to entity state on settle");
+  assert.equal(quickTimeInput.value, "07:30", "Failed time commit must resync to entity state on settle");
 });
 
-test("Pending guards, charge_days fallback rollback, optimistic 10s TTL expiration, and disconnectedCallback cleanup", async () => {
-  // 1. Double-click pending guards on charge_window_mode and charge_days + missing-hass guard
-  const cardNoCall = createCard({ layout: "compact", default_tab: "charging" }, makeFullHass({
-    "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "smart_departure", {
-      options: ["off", "fixed", "smart_departure"],
-    }),
-  }, "it"));
-  cardNoCall._hass = { states: cardNoCall._hass.states, locale: { language: "it" } };
-  cardNoCall.shadowRoot.querySelector('[data-charge-window-mode="fixed"]').click();
-  assert.equal(cardNoCall._optimisticChargeWindowMode, null, "Must not set optimistic buffer when callService is missing");
-
-  let rejectCwm;
-  const cwmHass = makeFullHass({
-    "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "smart_departure", {
-      options: ["off", "fixed", "smart_departure"],
-    }),
-  }, "it");
-  cwmHass.callService = (domain, service, data) => {
-    cwmHass.calls.push({ domain, service, data });
-    return new Promise((_, reject) => {
-      rejectCwm = reject;
-    });
-  };
-  const cwmCard = createCard({ layout: "compact", default_tab: "charging" }, cwmHass);
-  cwmCard.shadowRoot.querySelector('[data-charge-window-mode="fixed"]').click();
-  assert.equal(cwmCard.shadowRoot.querySelector('[data-charge-window-mode="fixed"]').classList.contains("is-active"), true);
-  assert.equal(cwmCard.shadowRoot.querySelector('[data-charge-window-mode="fixed"]').classList.contains("is-pending"), true);
-  // Second click while pending is ignored
-  cwmCard.shadowRoot.querySelector('[data-charge-window-mode="off"]').click();
-  assert.equal(cwmHass.calls.length, 1);
-  rejectCwm(new Error("CWM failed"));
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.equal(cwmCard.shadowRoot.querySelector('[data-charge-window-mode="smart_departure"]').classList.contains("is-active"), true);
-  assert.equal(cwmCard.shadowRoot.querySelector('[data-charge-window-mode="fixed"]').classList.contains("is-pending"), false);
-
-  // Double-click guard on charge_days
-  let resolveDays;
-  const daysHass = makeFullHass({
-    "select.lepas_charge_days": makeState("select.lepas_charge_days", "weekdays", {
-      options: ["all_days", "weekdays", "weekend", "mon_wed_fri", "tue_thu_sat", "custom"],
-      days: [1, 2, 3, 4, 5],
-    }),
-  }, "it");
-  daysHass.callService = (domain, service, data) => {
-    daysHass.calls.push({ domain, service, data });
-    return new Promise((resolve) => {
-      resolveDays = resolve;
-    });
-  };
-  const daysCard = createCard({ layout: "compact", default_tab: "charging" }, daysHass);
-  daysCard.shadowRoot.querySelector('[data-charge-day="6"]').click();
-  daysCard.shadowRoot.querySelector('[data-charge-day="7"]').click();
-  assert.equal(daysHass.calls.length, 1, "Pending guard must prevent duplicate charge_days service calls");
-  resolveDays();
-  await Promise.resolve();
-
-  // 2. Fallback rollback when set_charging_schedule is missing AND fallback select.select_option fails
-  const fbFailHass = makeFullHass({
-    "select.lepas_charge_days": makeState("select.lepas_charge_days", "custom", {
-      options: ["all_days", "weekdays", "weekend", "mon_wed_fri", "tue_thu_sat", "custom"],
-      days: [6],
-    }),
-  }, "it");
-  fbFailHass.callService = (domain, service, data) => {
-    fbFailHass.calls.push({ domain, service, data });
-    if (domain === "lepas" && service === "set_charging_schedule") {
-      return Promise.reject(new Error("Service lepas.set_charging_schedule not found"));
-    }
-    return Promise.reject(new Error("Fallback select failed"));
-  };
-  const fbFailCard = createCard({ layout: "compact", default_tab: "charging" }, fbFailHass);
-  fbFailCard.shadowRoot.querySelector('[data-charge-day="7"]').click();
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.equal(fbFailHass.calls.length, 2);
-  assert.equal(fbFailCard.shadowRoot.querySelector('[data-charge-day="7"]').classList.contains("is-active"), false, "Day 7 must roll back when fallback select_option rejects");
-  assert.equal(fbFailCard.shadowRoot.querySelector('[data-charge-day="6"]').classList.contains("is-active"), true);
-  assert.ok(fbFailCard.shadowRoot.querySelector('[role="alert"].error-banner').textContent.includes("Fallback select failed"));
-
-  // 3. Optimistic 10s TTL timer expiration (staggered buffers) and disconnectedCallback() cleanup
+test("Pending guards, optimistic 10s TTL expiration, and draft/optimistic disconnectedCallback cleanup", async () => {
+  // 1. Optimistic 10s TTL timer expiration (homePowerAuto + climateExtras) and draft persistence vs disconnectedCallback() cleanup
   const origSetTimeout = globalThis.setTimeout;
   const origClearTimeout = globalThis.clearTimeout;
   const origDateNow = Date.now;
@@ -6194,64 +6161,52 @@ test("Pending guards, charge_days fallback rollback, optimistic 10s TTL expirati
       ? [[ttlCard._optimisticTimer.id, scheduled.get(ttlCard._optimisticTimer.id)]]
       : []);
 
-    // t = 0: set charge_window_mode optimistically -> arms 10000ms timer
-    tRoot.querySelector('[data-charge-window-mode="fixed"]').click();
+    // t = 0: set home_charge_power_auto optimistically -> arms 10000ms timer
+    tRoot.querySelector('[data-home-power-auto="off"]').click();
     await Promise.resolve();
-    assert.equal(tRoot.querySelector('[data-charge-window-mode="fixed"]').classList.contains("is-active"), true);
+    assert.equal(tRoot.querySelector('[data-home-power-auto="off"]').classList.contains("is-active"), true);
     assert.equal(optTimers().length, 1);
     const [tId1, entry1] = optTimers()[0];
     assert.equal(entry1.ms, 10000);
 
-    // t = 4000ms: set charge_days optimistically -> clears timer 1 and re-arms with min remaining 6000ms
+    // t = 4000ms: set climate_extra optimistically -> clears timer 1 and re-arms with min remaining 6000ms
     fakeNow += 4000;
-    tRoot.querySelector('[data-charge-day="6"]').click();
+    tRoot.querySelector('[data-climate-extra="steering_wheel_heating"]').click();
     await Promise.resolve();
     assert.ok(clearedIds.includes(tId1));
     assert.equal(optTimers().length, 1);
-    assert.equal(tRoot.querySelector('[data-charge-day="6"]').classList.contains("is-active"), true);
+    assert.equal(tRoot.querySelector('[data-climate-extra="steering_wheel_heating"]').classList.contains("is-active"), true);
     const [tId2, entry2] = optTimers()[0];
     assert.equal(entry2.ms, 6000);
 
-    // Early check at t = 9000ms: neither expired, re-arms for 1000ms without expiring buffers
-    fakeNow += 5000;
+    // t = 10000ms: home_charge_power_auto expires and rolls back; climate_extra remains active and re-arms for 4000ms
+    fakeNow += 6000;
     scheduled.delete(tId2);
     entry2.fn();
-    assert.equal(tRoot.querySelector('[data-charge-window-mode="fixed"]').classList.contains("is-active"), true);
-    assert.equal(tRoot.querySelector('[data-charge-day="6"]').classList.contains("is-active"), true);
+    assert.equal(tRoot.querySelector('[data-home-power-auto="on"]').classList.contains("is-active"), true);
+    assert.equal(tRoot.querySelector('[data-climate-extra="steering_wheel_heating"]').classList.contains("is-active"), true);
     assert.equal(optTimers().length, 1);
     const [tId3, entry3] = optTimers()[0];
-    assert.equal(entry3.ms, 1000);
+    assert.equal(entry3.ms, 4000);
 
-    // t = 10000ms: charge_window_mode expires and rolls back; charge_days remains active and re-arms for 4000ms
-    fakeNow += 1000;
+    // t = 14000ms: climate_extra expires and rolls back
+    fakeNow += 4000;
     scheduled.delete(tId3);
     entry3.fn();
-    assert.equal(tRoot.querySelector('[data-charge-window-mode="smart_departure"]').classList.contains("is-active"), true);
-    assert.equal(tRoot.querySelector('[data-charge-day="6"]').classList.contains("is-active"), true);
-    assert.equal(optTimers().length, 1);
-    const [tId4, entry4] = optTimers()[0];
-    assert.equal(entry4.ms, 4000);
-
-    // t = 14000ms: charge_days expires and rolls back, no optimistic timers remain
-    fakeNow += 4000;
-    scheduled.delete(tId4);
-    entry4.fn();
-    assert.equal(tRoot.querySelector('[data-charge-day="6"]').classList.contains("is-active"), false);
+    assert.equal(tRoot.querySelector('[data-climate-extra="steering_wheel_heating"]').classList.contains("is-active"), false);
     assert.equal(optTimers().length, 0);
 
-    // Inline TTL expiry check in _applyBindingsInner when Date.now advances >= 10000ms before timer fires
-    tRoot.querySelector('[data-home-power-auto="off"]').click();
-    await Promise.resolve();
-    assert.equal(tRoot.querySelector('[data-home-power-auto="off"]').classList.contains("is-active"), true);
-    fakeNow += 10000;
-    ttlCard.hass = ttlHass;
-    assert.equal(tRoot.querySelector('[data-home-power-auto="on"]').classList.contains("is-active"), true);
-    assert.equal(optTimers().length, 0, "Inline reconciliation must clear idle optimistic timer");
-
-    // Arm all 4 optimistic buffers, then verify disconnectedCallback() clears timer and all 4 buffers
+    // Draft edits do NOT expire after 10s, and are cleared by disconnectedCallback() (AB-LEP-020)
     tRoot.querySelector('[data-charge-window-mode="fixed"]').click();
-    tRoot.querySelector('[data-home-power-auto="off"]').click();
     tRoot.querySelector('[data-charge-day="6"]').click();
+    assert.equal(ttlCard._chargeDraftDirty, true);
+    fakeNow += 15000;
+    ttlCard.hass = ttlHass;
+    assert.equal(ttlCard._chargeDraftDirty, true);
+    assert.equal(ttlCard._chargeDraft.mode, "fixed");
+
+    // Re-arm optimistic buffers too, then verify disconnectedCallback() clears timer, optimistic buffers, and _chargeDraft
+    tRoot.querySelector('[data-home-power-auto="off"]').click();
     tRoot.querySelector('[data-climate-extra="steering_wheel_heating"]').click();
     await Promise.resolve();
     assert.equal(optTimers().length, 1);
@@ -6259,9 +6214,9 @@ test("Pending guards, charge_days fallback rollback, optimistic 10s TTL expirati
     ttlCard.disconnectedCallback();
     assert.ok(clearedIds.includes(activeTimerId), "disconnectedCallback must clear active _optimisticTimer");
     assert.equal(scheduled.size, 0);
-    assert.equal(ttlCard._optimisticChargeWindowMode, null);
+    assert.equal(ttlCard._chargeDraft, null);
+    assert.equal(ttlCard._chargeDraftDirty, false);
     assert.equal(ttlCard._optimisticHomePowerAuto, null);
-    assert.equal(ttlCard._optimisticChargeDays, null);
     assert.equal(ttlCard._optimisticClimateExtras, null);
   } finally {
     globalThis.setTimeout = origSetTimeout;
@@ -6270,7 +6225,7 @@ test("Pending guards, charge_days fallback rollback, optimistic 10s TTL expirati
   }
 });
 
-test("Adaptive charging timeline (Option A): off, fixed, smart scheduled, smart immediate live/idle, already_charged, away_bypass, midnight wrap, optimistic switch, and legacy fallback", async () => {
+test("Adaptive charging timeline (plan-only): off, fixed draft, smart preview during charging, non-enable empty state, midnight wrap, and legacy fallback", async () => {
   const h = LepasCard._helpers;
   assert.equal(typeof h.minutesToHhmm, "function", "minutesToHhmm helper must be exported");
   assert.equal(typeof h.parseRemainingChargeMinutes, "function", "parseRemainingChargeMinutes helper must be exported");
@@ -6279,8 +6234,6 @@ test("Adaptive charging timeline (Option A): off, fixed, smart scheduled, smart 
   const tIt = h.getTexts("it");
   const tEn = h.getTexts("en");
   const tNl = h.getTexts("nl");
-  const now1206 = new Date(2026, 10, 28, 12, 6, 0, 0);
-  const now2310 = new Date(2026, 10, 28, 23, 10, 0, 0);
 
   // parseRemainingChargeMinutes edge cases
   assert.equal(h.parseRemainingChargeMinutes(makeState("sensor.lepas_remaining_charge_time", "101", { unit_of_measurement: "min" })), 101);
@@ -6289,8 +6242,8 @@ test("Adaptive charging timeline (Option A): off, fixed, smart scheduled, smart 
   assert.equal(h.parseRemainingChargeMinutes(makeState("sensor.lepas_remaining_charge_time", "65535", { unit_of_measurement: "min" })), null);
   assert.equal(h.parseRemainingChargeMinutes(makeState("sensor.lepas_remaining_charge_time", "unknown")), null);
 
-  // 1. Screenshot scenario: smart_departure + late_plug_in + charging (101 min) -> live 12:06 → ~13:47 (ignores 10:15 → 18:15)
-  const liveSmart = h.resolveChargeTimelineState({
+  // 1. Smart departure with smart_preview_action != "enable" (e.g. late_plug_in) while charging -> empty bar, NEVER live
+  const immediateSmart = h.resolveChargeTimelineState({
     schedWinAlive: true,
     swAttrs: {
       start_time: "10:15",
@@ -6299,80 +6252,46 @@ test("Adaptive charging timeline (Option A): off, fixed, smart scheduled, smart 
       window_mode: "smart_departure",
       effective_action: "disable",
       plan_reason: "late_plug_in",
+      smart_preview_action: "disable",
+      smart_preview_reason: "late_plug_in",
     },
     swState: "10:15 → 18:15 · Tutti i giorni",
     winMode: "smart_departure",
-    isCharging: true,
-    remMinutes: 101,
-    nowDate: now1206,
     t: tIt,
   });
-  assert.equal(liveSmart.visible, true);
-  assert.equal(liveSmart.kind, "live");
-  assert.equal(liveSmart.segs.length, 1);
-  assert.equal(liveSmart.segs[0].left, (((12 * 60 + 6) / 1440) * 100).toFixed(2));
-  assert.equal(liveSmart.label, "12:06 → ~13:47");
+  assert.equal(immediateSmart.visible, true);
+  assert.equal(immediateSmart.kind, "empty");
+  assert.equal(immediateSmart.segs.length, 0);
+  assert.equal(immediateSmart.label, tIt.timelineImmediateIdle);
 
-  // 2. Midnight wrap in live mode: 23:10 + 101 min -> 00:51 (2 segments)
-  const liveWrap = h.resolveChargeTimelineState({
+  // 2. Smart departure during charging_active WITH smart_preview_action: "enable" -> shows smart_preview window (NEVER live)
+  const previewWhileCharging = h.resolveChargeTimelineState({
     schedWinAlive: true,
     swAttrs: {
-      start_time: "10:15",
-      end_time: "18:15",
+      start_time: "22:56",
+      end_time: "06:26",
       window_mode: "smart_departure",
-      effective_action: "disable",
-      plan_reason: "late_plug_in",
+      effective_action: "noop",
+      plan_reason: "charging_active",
+      smart_preview_action: "enable",
+      smart_preview_start_time: "05:45",
+      smart_preview_end_time: "13:15",
+      smart_preview_next_day: false,
     },
     winMode: "smart_departure",
-    isCharging: true,
-    remMinutes: 101,
-    nowDate: now2310,
     t: tIt,
   });
-  assert.equal(liveWrap.kind, "live");
-  assert.equal(liveWrap.segs.length, 2);
-  assert.equal(liveWrap.label, "23:10 → ~00:51");
+  assert.equal(previewWhileCharging.visible, true);
+  assert.equal(previewWhileCharging.kind, "scheduled");
+  assert.equal(previewWhileCharging.segs.length, 1);
+  assert.equal(previewWhileCharging.label, "05:45 → 13:15");
 
-  // 3. Fallback to estimated_duration_min when remMinutes is null while charging
-  const liveEstFallback = h.resolveChargeTimelineState({
-    schedWinAlive: true,
-    swAttrs: {
-      window_mode: "smart_departure",
-      effective_action: "disable",
-      plan_reason: "late_plug_in",
-      estimated_duration_min: 90,
-    },
-    winMode: "smart_departure",
-    isCharging: true,
-    remMinutes: null,
-    nowDate: now1206,
-    t: tIt,
-  });
-  assert.equal(liveEstFallback.kind, "live");
-  assert.equal(liveEstFallback.label, "12:06 → ~13:36");
-
-  // 4. Smart immediate idle (not charging) -> empty bar + localized idle text (IT / EN / NL)
-  const idleIt = h.resolveChargeTimelineState({
-    schedWinAlive: true,
-    swAttrs: { start_time: "10:15", end_time: "18:15", window_mode: "smart_departure", effective_action: "disable", plan_reason: "late_plug_in" },
-    winMode: "smart_departure",
-    isCharging: false,
-    remMinutes: null,
-    nowDate: now1206,
-    t: tIt,
-  });
-  assert.equal(idleIt.visible, true);
-  assert.equal(idleIt.kind, "empty");
-  assert.equal(idleIt.segs.length, 0);
-  assert.equal(idleIt.label, tIt.timelineImmediateIdle);
+  // 3. Smart immediate idle (not charging) -> empty bar + localized idle text (IT / EN / NL)
   assert.equal(
     h.resolveChargeTimelineState({
       schedWinAlive: true,
       swAttrs: { window_mode: "smart_departure", effective_action: "disable", plan_reason: "no_departure_24h" },
       winMode: "smart_departure",
-      isCharging: false,
-      remMinutes: null,
-      nowDate: now1206,
       t: tEn,
     }).label,
     tEn.timelineImmediateIdle
@@ -6382,119 +6301,74 @@ test("Adaptive charging timeline (Option A): off, fixed, smart scheduled, smart 
       schedWinAlive: true,
       swAttrs: { window_mode: "smart_departure", effective_action: "disable", plan_reason: "no_departure_24h" },
       winMode: "smart_departure",
-      isCharging: false,
-      remMinutes: null,
-      nowDate: now1206,
       t: tNl,
     }).label,
     tNl.timelineImmediateIdle
   );
 
-  // 5. Smart already_charged -> empty bar + smartAlreadyCharged
+  // 4. Smart already_charged -> empty bar + smartAlreadyCharged
   const fullSmart = h.resolveChargeTimelineState({
     schedWinAlive: true,
     swAttrs: { start_time: "10:15", end_time: "18:15", window_mode: "smart_departure", effective_action: "noop", plan_reason: "already_charged" },
     winMode: "smart_departure",
-    isCharging: false,
-    remMinutes: null,
-    nowDate: now1206,
     t: tIt,
   });
   assert.equal(fullSmart.kind, "empty");
   assert.equal(fullSmart.segs.length, 0);
   assert.equal(fullSmart.label, tIt.smartAlreadyCharged);
 
-  // 6. Smart scheduled (enable) -> adaptive window bar
+  // 5. Smart scheduled (enable) -> adaptive window bar
   const schedSmart = h.resolveChargeTimelineState({
     schedWinAlive: true,
     swAttrs: { start_time: "03:45", end_time: "07:30", next_day: false, window_mode: "smart_departure", effective_action: "enable", plan_reason: "smart_home" },
     winMode: "smart_departure",
-    isCharging: false,
-    remMinutes: null,
-    nowDate: now1206,
     t: tIt,
   });
   assert.equal(schedSmart.kind, "scheduled");
   assert.equal(schedSmart.segs.length, 1);
   assert.equal(schedSmart.label, "03:45 → 07:30");
 
-  // 7. Fixed mode (enable): idle vs charging with estimated end
-  const fixedIdle = h.resolveChargeTimelineState({
+  // 6. Fixed mode uses draftStartTime + draftDurationHours (including midnight wrap), never live
+  const fixedDraft = h.resolveChargeTimelineState({
     schedWinAlive: true,
     swAttrs: { start_time: "10:15", end_time: "18:15", next_day: false, window_mode: "fixed", effective_action: "enable", plan_reason: "fixed_home" },
     winMode: "fixed",
-    isCharging: false,
-    remMinutes: null,
-    nowDate: now1206,
+    draftStartTime: "22:00",
+    draftDurationHours: 4,
     t: tIt,
   });
-  assert.equal(fixedIdle.kind, "scheduled");
-  assert.equal(fixedIdle.segs.length, 1);
-  assert.equal(fixedIdle.label, "10:15 → 18:15");
+  assert.equal(fixedDraft.kind, "scheduled");
+  assert.equal(fixedDraft.segs.length, 2);
+  assert.equal(fixedDraft.label, "22:00 → 02:00");
 
-  const fixedCharging = h.resolveChargeTimelineState({
+  // 7. Fixed + away_bypass fallback when no draft overrides -> fixed window or smartAwayBypass when winMode != fixed
+  const awaySmart = h.resolveChargeTimelineState({
     schedWinAlive: true,
-    swAttrs: { start_time: "10:15", end_time: "18:15", next_day: false, window_mode: "fixed", effective_action: "enable", plan_reason: "fixed_home" },
-    winMode: "fixed",
-    isCharging: true,
-    remMinutes: 101,
-    nowDate: now1206,
+    swAttrs: { start_time: "10:15", end_time: "18:15", window_mode: "smart_departure", effective_action: "disable", plan_reason: "away_bypass", away_bypass_active: true },
+    winMode: "smart_departure",
     t: tIt,
   });
-  assert.equal(fixedCharging.kind, "scheduled");
-  assert.equal(fixedCharging.segs.length, 1);
-  assert.equal(fixedCharging.label, "10:15 → 18:15 · " + tIt.timelineEstEnd + " ~13:47");
+  assert.equal(awaySmart.kind, "empty");
+  assert.equal(awaySmart.segs.length, 0);
+  assert.equal(awaySmart.label, tIt.smartAwayBypass);
 
-  // 8. Fixed + away_bypass: idle -> empty smartAwayBypass; charging -> live
-  const awayIdle = h.resolveChargeTimelineState({
-    schedWinAlive: true,
-    swAttrs: { start_time: "10:15", end_time: "18:15", window_mode: "fixed", effective_action: "disable", plan_reason: "away_bypass", away_bypass_active: true },
-    winMode: "fixed",
-    isCharging: false,
-    remMinutes: null,
-    nowDate: now1206,
-    t: tIt,
-  });
-  assert.equal(awayIdle.kind, "empty");
-  assert.equal(awayIdle.segs.length, 0);
-  assert.equal(awayIdle.label, tIt.smartAwayBypass);
-
-  const awayLive = h.resolveChargeTimelineState({
-    schedWinAlive: true,
-    swAttrs: { start_time: "10:15", end_time: "18:15", window_mode: "fixed", effective_action: "disable", plan_reason: "away_bypass", away_bypass_active: true },
-    winMode: "fixed",
-    isCharging: true,
-    remMinutes: 101,
-    nowDate: now1206,
-    t: tIt,
-  });
-  assert.equal(awayLive.kind, "live");
-  assert.equal(awayLive.segs.length, 1);
-  assert.equal(awayLive.label, "12:06 → ~13:47");
-
-  // 9. Mode Off -> hidden
+  // 8. Mode Off -> hidden
   const offState = h.resolveChargeTimelineState({
     schedWinAlive: true,
     swAttrs: { start_time: "10:15", end_time: "18:15", window_mode: "off", effective_action: "noop", plan_reason: "mode_off" },
     winMode: "off",
-    isCharging: true,
-    remMinutes: 101,
-    nowDate: now1206,
     t: tIt,
   });
   assert.equal(offState.visible, false);
   assert.equal(offState.kind, "hidden");
   assert.equal(offState.segs.length, 0);
 
-  // 10. Legacy backend (no winMode, no effective_action, no window_mode) -> preserves scheduled bar
+  // 9. Legacy backend (no winMode, no effective_action, no window_mode) -> preserves scheduled bar
   const legacy = h.resolveChargeTimelineState({
     schedWinAlive: true,
     swAttrs: { start_time: "23:00", end_time: "05:00", next_day: true },
     swState: "23:00 → (+1g) 05:00",
     winMode: "",
-    isCharging: false,
-    remMinutes: null,
-    nowDate: now1206,
     t: tIt,
   });
   assert.equal(legacy.visible, true);
@@ -6515,13 +6389,15 @@ test("Adaptive charging timeline (Option A): off, fixed, smart scheduled, smart 
       window_mode: "smart_departure",
       effective_action: "disable",
       plan_reason: "late_plug_in",
+      smart_preview_action: "disable",
+      smart_preview_reason: "late_plug_in",
       away_bypass_active: false,
       quick_override_active: false,
     }),
     ...overrides,
   }, "it");
 
-  // DOM 1: smart_departure + late_plug_in + charging -> live bar with .is-live and no 10:15 → 18:15
+  // DOM 1: smart_departure + late_plug_in + charging -> empty bar (never live session ETA)
   const card = createCard({ layout: "compact", default_tab: "charging" }, makeTimelineHass());
   const root = card.shadowRoot;
   const wrap = root.querySelector('[data-bind="timelineWrap"]');
@@ -6529,50 +6405,44 @@ test("Adaptive charging timeline (Option A): off, fixed, smart scheduled, smart 
   const swTxt = root.querySelector('[data-bind="schedWindowText"]');
   assert.ok(wrap && track && swTxt);
   assert.equal(wrap.hidden, false);
-  assert.equal(wrap.classList.contains("hidden"), false);
-  assert.equal(track.getAttribute("data-timeline-kind"), "live");
-  const liveSegs = root.querySelectorAll("[data-timeline-seg]");
-  assert.ok(liveSegs.length >= 1 && liveSegs.length <= 2);
-  assert.equal(liveSegs[0].classList.contains("is-live"), true);
-  assert.ok(swTxt.textContent.includes("→ ~"), "Live timeline text must show estimated end (~HH:MM)");
-  assert.equal(swTxt.textContent.includes("10:15 → 18:15"), false, "Must NOT display stale 10:15 → 18:15 in immediate charge");
-
-  // DOM 2: smart_departure + late_plug_in + not charging -> empty track + idle text
-  card.hass = makeTimelineHass({
-    "switch.lepas_charging": makeState("switch.lepas_charging", "off"),
-    "sensor.lepas_charging_status": makeState("sensor.lepas_charging_status", "Not charging"),
-    "sensor.lepas_charging_power": makeState("sensor.lepas_charging_power", "0"),
-  });
-  assert.equal(wrap.hidden, false);
   assert.equal(track.getAttribute("data-timeline-kind"), "empty");
   assert.equal(root.querySelectorAll("[data-timeline-seg]").length, 0);
   assert.equal(swTxt.textContent, tIt.timelineImmediateIdle);
 
-  // DOM 3: mode off -> hides timelineWrap and clears segments
+  // DOM 2: smart_departure + charging_active WITH smart_preview -> shows preview plan window 05:45 → 13:15 (never live)
   card.hass = makeTimelineHass({
-    "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "off", {
-      options: ["off", "fixed", "smart_departure"],
+    "sensor.lepas_next_departure": makeState("sensor.lepas_next_departure", "Domani gio 13:25 (clima 13:15)", {
+      departure_at: "2026-12-03T13:25:00+01:00",
+      planned_charge_start: null,
     }),
-    "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "10:15 → 18:15", {
-      start_time: "10:15",
-      end_time: "18:15",
-      window_mode: "off",
+    "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "22:56 → 06:26", {
+      start_time: "22:56",
+      end_time: "06:26",
+      window_mode: "smart_departure",
       effective_action: "noop",
-      plan_reason: "mode_off",
+      plan_reason: "charging_active",
+      smart_preview_action: "enable",
+      smart_preview_start_time: "05:45",
+      smart_preview_end_time: "13:15",
+      smart_preview_target_time: "13:15",
+      smart_preview_next_day: false,
     }),
   });
-  assert.equal(wrap.hidden, true);
-  assert.equal(wrap.classList.contains("hidden"), true);
-  assert.equal(root.querySelectorAll("[data-timeline-seg]").length, 0);
+  assert.equal(wrap.hidden, false);
+  assert.equal(track.getAttribute("data-timeline-kind"), "scheduled");
+  assert.equal(root.querySelectorAll("[data-timeline-seg]").length, 1);
+  assert.equal(swTxt.textContent, "05:45 → 13:15");
+  assert.equal(root.querySelector('[data-bind="depChargeStartText"]').textContent, "Avvio stimato: 05:45 (fine ~13:15) · Domani gio 13:25 (clima 13:15)");
 
-  // DOM 4: fixed active -> optimistic click to off immediately hides timelineWrap
+  // DOM 3: fixed active -> draft edit start/duration updates timeline immediately; draft click to off hides timelineWrap & shows schedOffBox
   card.hass = makeTimelineHass({
     "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "fixed", {
       options: ["off", "fixed", "smart_departure"],
     }),
-    "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "10:15 → 18:15", {
-      start_time: "10:15",
-      end_time: "18:15",
+    "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "23:00 → 05:00", {
+      start_time: "23:00",
+      end_time: "05:00",
+      next_day: true,
       window_mode: "fixed",
       effective_action: "enable",
       plan_reason: "fixed_home",
@@ -6580,10 +6450,13 @@ test("Adaptive charging timeline (Option A): off, fixed, smart scheduled, smart 
   });
   assert.equal(wrap.hidden, false);
   assert.equal(track.getAttribute("data-timeline-kind"), "scheduled");
+  assert.equal(swTxt.textContent, "23:00 → 05:00");
+  root.querySelector('[data-action-id="charge_dur_up"]').click();
+  assert.equal(swTxt.textContent, "23:00 → 06:00");
   root.querySelector('[data-charge-window-mode="off"]').click();
-  await Promise.resolve();
   assert.equal(wrap.hidden, true);
   assert.equal(wrap.classList.contains("hidden"), true);
+  assert.equal(root.querySelector('[data-bind="schedOffBox"]').hidden, false);
 });
 
 test("3-tab schedule switcher, dedicated Quick Departure panel, scoped extras/duration, non-colliding quickApplyDepBtn, a11y, and cross-scope optimistic isolation", async () => {
@@ -7069,9 +6942,8 @@ test("3-tab schedule switcher, dedicated Quick Departure panel, scoped extras/du
   }
 });
 
-test("charging_active UX, charge_window_mode 'off' visibility, Applica piano sync styling, and ES2019 check", () => {
+test("charging_active UX, charge_window_mode 'off' visibility & Disattiva programmazione, Applica piano always enabled, and ES2019 check", () => {
   const h = LepasCard._helpers;
-  const now1206 = new Date(2026, 10, 28, 12, 6, 0, 0);
 
   // 1. ES2019 static check: ZERO optional chaining (?.) and ZERO nullish coalescing (??)
   const cardSource = readFileSync(
@@ -7080,10 +6952,16 @@ test("charging_active UX, charge_window_mode 'off' visibility, Applica piano syn
   );
   assert.equal(/\?\.|\?\?/.test(cardSource), false, "lepas-card.js must remain strict ES2019 without ?. or ??");
 
-  // 2. I18N keys for charging_active & cooldown buttons across IT / EN / NL
+  // 2. I18N keys for charging_active, disableSchedule, draftToApply, & cooldown buttons across IT / EN / NL
   assert.equal(h.getTexts("it").chargingActiveBadge, "In ricarica");
   assert.equal(h.getTexts("en").chargingActiveBadge, "Charging");
   assert.equal(h.getTexts("nl").chargingActiveBadge, "Opladen");
+  assert.equal(h.getTexts("it").disableSchedule, "Disattiva programmazione");
+  assert.equal(h.getTexts("en").disableSchedule, "Disable schedule");
+  assert.equal(h.getTexts("nl").disableSchedule, "Schema uitschakelen");
+  assert.equal(h.getTexts("it").draftToApply, "Da applicare");
+  assert.equal(h.getTexts("en").draftToApply, "To apply");
+  assert.equal(h.getTexts("nl").draftToApply, "Toepassen");
   assert.equal(h.getTexts("it").smartChargingActive, "Ricarica già in corso");
   assert.equal(h.getTexts("en").smartChargingActive, "Charging in progress");
   assert.equal(h.getTexts("nl").smartChargingActive, "Laden al actief");
@@ -7094,33 +6972,35 @@ test("charging_active UX, charge_window_mode 'off' visibility, Applica piano syn
   assert.equal(h.getTexts("en").btnSent, "Sent…");
   assert.equal(h.getTexts("nl").btnSent, "Verzonden…");
 
-  // 3. resolveChargeTimelineState for charging_active (live vs empty fallback)
-  const tlLive = h.resolveChargeTimelineState({
+  // 3. resolveChargeTimelineState for charging_active (smart_preview vs empty fallback, NEVER live)
+  const tlPreview = h.resolveChargeTimelineState({
     schedWinAlive: true,
-    swAttrs: { window_mode: "smart_departure", effective_action: "noop", plan_reason: "charging_active" },
+    swAttrs: {
+      window_mode: "smart_departure",
+      effective_action: "noop",
+      plan_reason: "charging_active",
+      smart_preview_action: "enable",
+      smart_preview_start_time: "05:45",
+      smart_preview_end_time: "13:15",
+      smart_preview_next_day: false,
+    },
     winMode: "smart_departure",
-    isCharging: true,
-    remMinutes: 101,
-    nowDate: now1206,
     t: h.getTexts("it"),
   });
-  assert.equal(tlLive.kind, "live");
-  assert.equal(tlLive.label, "12:06 → ~13:47");
+  assert.equal(tlPreview.kind, "scheduled");
+  assert.equal(tlPreview.label, "05:45 → 13:15");
 
   const tlEmpty = h.resolveChargeTimelineState({
     schedWinAlive: true,
     swAttrs: { window_mode: "smart_departure", effective_action: "noop", plan_reason: "charging_active" },
     winMode: "smart_departure",
-    isCharging: false,
-    remMinutes: null,
-    nowDate: now1206,
     t: h.getTexts("it"),
   });
   assert.equal(tlEmpty.kind, "empty");
   assert.equal(tlEmpty.segs.length, 0);
   assert.equal(tlEmpty.label, "Ricarica già in corso");
 
-  // 4. charging_active DOM: emerald badge (no is-amber), Smart text, live timeline, neutral disabled Applica piano
+  // 4. charging_active DOM: emerald badge, Smart preview text, never disabled Applica piano
   const makeChgActiveHass = (lang = "it", extraOverrides = {}) => makeFullHass({
     "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "smart_departure", {
       options: ["off", "fixed", "smart_departure"],
@@ -7159,12 +7039,12 @@ test("charging_active UX, charge_window_mode 'off' visibility, Applica piano syn
   assert.equal(syncBadge.classList.contains("is-amber"), false);
   assert.equal(syncBadge.textContent, "In ricarica");
   assert.equal(depTxt.textContent, "Ricarica già in corso · Domani 08:00");
-  assert.equal(track.getAttribute("data-timeline-kind"), "live");
+  assert.equal(track.getAttribute("data-timeline-kind"), "empty");
   assert.ok(applySchedBtn);
-  assert.equal(applySchedBtn.classList.contains("is-primary"), false, "Applica piano must be neutral during charging_active");
-  assert.equal(applySchedBtn.disabled, true, "Applica piano must be disabled during charging_active");
+  assert.equal(applySchedBtn.classList.contains("is-primary"), false, "Applica piano is neutral when synced_with_car is null and not dirty");
+  assert.equal(applySchedBtn.disabled, false, "Applica piano must NEVER be disabled during charging_active");
 
-  // Plan reason changes away from charging_active -> Applica piano re-enables and gets is-primary if unsynced
+  // Plan reason changes away from charging_active -> Applica piano gets is-primary if unsynced
   card.hass = makeChgActiveHass("it", {
     "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "04:00 → 08:00 · Ven", {
       start_time: "04:00",
@@ -7199,8 +7079,9 @@ test("charging_active UX, charge_window_mode 'off' visibility, Applica piano syn
   assert.equal(applySchedBtn.disabled, false);
   assert.equal(applySchedBtn.classList.contains("is-primary"), false, "Applica piano must drop is-primary when synced_with_car is true");
 
-  // 5. Mode 'off' (Spenta): hides manualChargeBox, homePowerBox, fallback2131Badge, applySchedBtn; keeps schedToggleBtn + mode switcher
+  // 5. Mode 'off' (Spenta): hides manualChargeBox, homePowerBox, fallback2131Badge, timeline; shows schedOffBox + keeps applySchedBtn ("Disattiva programmazione") + schedCarStatusBar
   card.hass = makeChgActiveHass("it", {
+    "binary_sensor.lepas_charging_cable": makeState("binary_sensor.lepas_charging_cable", "on"),
     "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "off", {
       options: ["off", "fixed", "smart_departure"],
     }),
@@ -7215,18 +7096,24 @@ test("charging_active UX, charge_window_mode 'off' visibility, Applica piano syn
   const manualBox = root.querySelector('[data-bind="manualChargeBox"]');
   const homePowerBox = root.querySelector('[data-bind="homePowerBox"]');
   const fb2131 = root.querySelector('[data-bind="fallback2131Badge"]');
-  const schedToggleBtn = root.querySelector('[data-bind="schedToggleBtn"]');
+  const schedOffBox = root.querySelector('[data-bind="schedOffBox"]');
+  const schedOffCableWarn = root.querySelector('[data-bind="schedOffCableWarn"]');
+  const schedCarStatusBar = root.querySelector('[data-bind="schedCarStatusBar"]');
   const cwmGroup = root.querySelector('[data-bind="chargeWindowModeGroup"]');
 
+  assert.equal(root.querySelector('[data-bind="schedToggleBtn"]'), null);
+  assert.ok(schedCarStatusBar && !schedCarStatusBar.hasAttribute("data-action-id"));
   assert.equal(manualBox.classList.contains("hidden"), true);
   assert.equal(homePowerBox.classList.contains("hidden"), true);
   assert.equal(fb2131.classList.contains("hidden"), true);
-  assert.equal(applySchedBtn.classList.contains("hidden"), true);
-  assert.equal(applySchedBtn.hidden, true);
-  assert.equal(schedToggleBtn.classList.contains("hidden"), false);
+  assert.equal(schedOffBox.hidden, false);
+  assert.equal(schedOffCableWarn.hidden, false);
+  assert.equal(applySchedBtn.classList.contains("hidden"), false);
+  assert.equal(applySchedBtn.hidden, false);
+  assert.ok(applySchedBtn.textContent.includes("Disattiva programmazione"));
   assert.equal(cwmGroup.classList.contains("hidden"), false);
 
-  // Switching back to "fixed" restores manualChargeBox, homePowerBox, applySchedBtn, and fallback2131Badge
+  // Switching back to "fixed" restores manualChargeBox, homePowerBox, applySchedBtn ("Applica piano"), and hides schedOffBox
   card.hass = makeChgActiveHass("it", {
     "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "fixed", {
       options: ["off", "fixed", "smart_departure"],
@@ -7244,8 +7131,10 @@ test("charging_active UX, charge_window_mode 'off' visibility, Applica piano syn
   assert.equal(manualBox.classList.contains("hidden"), false);
   assert.equal(homePowerBox.classList.contains("hidden"), false);
   assert.equal(fb2131.classList.contains("hidden"), false);
+  assert.equal(schedOffBox.hidden, true);
   assert.equal(applySchedBtn.classList.contains("hidden"), false);
   assert.equal(applySchedBtn.hidden, false);
+  assert.ok(applySchedBtn.textContent.includes("Applica piano"));
 
   // Switching to "smart_departure" keeps manualChargeBox hidden and homePowerBox + applySchedBtn visible
   card.hass = makeChgActiveHass("it", {
@@ -7609,4 +7498,506 @@ test("Post-send 8s cooldown on A1 + A2: labels, timer expiry, early-unlock, shar
     Date.now = origDateNow;
   }
 });
+
+test("schedCarStatusBar is read-only across all 4 states and 3 languages; schedToggleBtn removed", () => {
+  const makeStatusHass = (overrides = {}, lang = "it") => makeFullHass(Object.assign({
+    "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "fixed", {
+      options: ["off", "fixed", "smart_departure"],
+    }),
+  }, overrides), lang);
+
+  const card = createCard({ layout: "compact", default_tab: "charging" }, makeStatusHass());
+  const root = card.shadowRoot;
+
+  assert.equal(root.querySelector('[data-bind="schedToggleBtn"]'), null);
+  assert.equal(root.querySelector('[data-action-id="scheduled_charging_toggle"]'), null);
+
+  const carBar = root.querySelector('[data-bind="schedCarStatusBar"]');
+  const carBarTxt = root.querySelector('[data-bind="schedCarStatusText"]');
+  const carBarSub = root.querySelector('[data-bind="schedCarStatusSub"]');
+  assert.ok(carBar, "schedCarStatusBar must exist");
+  assert.equal(carBar.getAttribute("role"), "status");
+  assert.equal(carBar.getAttribute("data-action-id"), null);
+  carBar.click();
+  assert.equal(card._hass.calls.length, 0, "Clicking read-only status bar must never call services");
+
+  // State 1: Charging now (chargeState == 1 / isCharging) with Timer auto ON & OFF
+  const fmtHhmm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const dBefore = new Date(Date.now() + 95 * 60000);
+  card.hass = makeStatusHass({ "switch.lepas_scheduled_charging": makeState("switch.lepas_scheduled_charging", "on") }, "it");
+  const dAfter = new Date(Date.now() + 95 * 60000);
+  const validEnds = [fmtHhmm(dBefore), fmtHhmm(dAfter)];
+  assert.match(carBarTxt.textContent, /^Auto: In ricarica · 6\.6 kW · fine ~\d{2}:\d{2}$/);
+  assert.ok(validEnds.some((hm) => carBarTxt.textContent.endsWith(`~${hm}`)));
+  assert.equal(carBarSub.textContent, "Timer auto: ON");
+  assert.equal(carBarSub.hidden, false);
+
+  card.hass = makeStatusHass({ "switch.lepas_scheduled_charging": makeState("switch.lepas_scheduled_charging", "off") }, "it");
+  assert.equal(carBarSub.textContent, "Timer auto: OFF");
+
+  card.hass = makeStatusHass({}, "en");
+  assert.match(root.querySelector('[data-bind="schedCarStatusText"]').textContent, /^Car: Charging · 6\.6 kW · ends ~\d{2}:\d{2}$/);
+  assert.equal(root.querySelector('[data-bind="schedCarStatusSub"]').textContent, "Car timer: ON");
+
+  card.hass = makeStatusHass({}, "nl");
+  assert.match(root.querySelector('[data-bind="schedCarStatusText"]').textContent, /^Auto: Opladen · 6\.6 kW · einde ~\d{2}:\d{2}$/);
+  assert.equal(root.querySelector('[data-bind="schedCarStatusSub"]').textContent, "Auto-timer: AAN");
+
+  // State 2: Charge complete (charge_state == 2)
+  const completeBase = {
+    "switch.lepas_charging": makeState("switch.lepas_charging", "off"),
+    "sensor.lepas_charging_power": makeState("sensor.lepas_charging_power", "0", { unit_of_measurement: "kW" }),
+    "sensor.lepas_charging_status": makeState("sensor.lepas_charging_status", "Ricarica completata", { charge_state: 2 }),
+  };
+  card.hass = makeStatusHass(completeBase, "it");
+  assert.equal(root.querySelector('[data-bind="schedCarStatusText"]').textContent, "Auto: Carica completa");
+  assert.equal(root.querySelector('[data-bind="schedCarStatusSub"]').hidden, true);
+  card.hass = makeStatusHass(completeBase, "en");
+  assert.equal(root.querySelector('[data-bind="schedCarStatusText"]').textContent, "Car: Charge complete");
+  card.hass = makeStatusHass(completeBase, "nl");
+  assert.equal(root.querySelector('[data-bind="schedCarStatusText"]').textContent, "Auto: Laden voltooid");
+
+  // State 3: Timer waiting (real car attributes + fallbacks)
+  const idleBase = {
+    "switch.lepas_charging": makeState("switch.lepas_charging", "off"),
+    "sensor.lepas_charging_power": makeState("sensor.lepas_charging_power", "0", { unit_of_measurement: "kW" }),
+    "sensor.lepas_charging_status": makeState("sensor.lepas_charging_status", "Idle", { charge_state: 0 }),
+  };
+  card.hass = makeStatusHass(Object.assign({}, idleBase, {
+    "switch.lepas_scheduled_charging": makeState("switch.lepas_scheduled_charging", "on", {
+      orario_sull_auto: "23:30",
+      durata_ore_sull_auto: 5,
+    }),
+  }), "it");
+  assert.equal(root.querySelector('[data-bind="schedCarStatusText"]').textContent, "Auto: In attesa timer · 23:30 → 04:30");
+
+  card.hass = makeStatusHass(Object.assign({}, idleBase, {
+    "switch.lepas_scheduled_charging": makeState("switch.lepas_scheduled_charging", "on", {
+      orario_sull_auto: "01:00",
+      durata_sull_auto: 180,
+    }),
+  }), "en");
+  assert.equal(root.querySelector('[data-bind="schedCarStatusText"]').textContent, "Car: Timer waiting · 01:00 → 04:00");
+
+  card.hass = makeStatusHass(Object.assign({}, idleBase, {
+    "switch.lepas_scheduled_charging": makeState("switch.lepas_scheduled_charging", "on", {
+      car_start_time: "22:15",
+      car_end_time: "05:15",
+    }),
+  }), "nl");
+  assert.equal(root.querySelector('[data-bind="schedCarStatusText"]').textContent, "Auto: Wacht op timer · 22:15 → 05:15");
+
+  // State 4: Timer off + cable plugged / unplugged
+  card.hass = makeStatusHass(Object.assign({}, idleBase, {
+    "switch.lepas_scheduled_charging": makeState("switch.lepas_scheduled_charging", "off"),
+    "binary_sensor.lepas_charging_cable": makeState("binary_sensor.lepas_charging_cable", "on"),
+  }), "it");
+  assert.equal(root.querySelector('[data-bind="schedCarStatusText"]').textContent, "Auto: Timer spento · Cavo collegato");
+
+  card.hass = makeStatusHass(Object.assign({}, idleBase, {
+    "switch.lepas_scheduled_charging": makeState("switch.lepas_scheduled_charging", "off"),
+    "binary_sensor.lepas_charging_cable": makeState("binary_sensor.lepas_charging_cable", "off"),
+  }), "it");
+  assert.equal(root.querySelector('[data-bind="schedCarStatusText"]').textContent, "Auto: Timer spento · Cavo scollegato");
+
+  card.hass = makeStatusHass(Object.assign({}, idleBase, {
+    "switch.lepas_scheduled_charging": makeState("switch.lepas_scheduled_charging", "off"),
+    "binary_sensor.lepas_charging_cable": makeState("binary_sensor.lepas_charging_cable", "off"),
+  }), "en");
+  assert.equal(root.querySelector('[data-bind="schedCarStatusText"]').textContent, "Car: Timer off · Cable unplugged");
+
+  card.hass = makeStatusHass(Object.assign({}, idleBase, {
+    "switch.lepas_scheduled_charging": makeState("switch.lepas_scheduled_charging", "off"),
+    "binary_sensor.lepas_charging_cable": makeState("binary_sensor.lepas_charging_cable", "on"),
+  }), "nl");
+  assert.equal(root.querySelector('[data-bind="schedCarStatusText"]').textContent, "Auto: Timer uit · Kabel aangesloten");
+});
+
+test("Charge draft edits: 0 callService, 1..12h clamping, dynamic dirty badge, focusout/render persistence, and disconnectedCallback cleanup", () => {
+  const makeDraftHass = (syncedWithCar = true, lang = "it") => makeFullHass({
+    "switch.lepas_charging": makeState("switch.lepas_charging", "off"),
+    "sensor.lepas_charging_power": makeState("sensor.lepas_charging_power", "0", { unit_of_measurement: "kW" }),
+    "sensor.lepas_charging_status": makeState("sensor.lepas_charging_status", "Idle", { charge_state: 0 }),
+    "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "fixed", {
+      options: ["off", "fixed", "smart_departure"],
+    }),
+    "number.lepas_charge_duration": makeState("number.lepas_charge_duration", "2", {
+      min: 1,
+      max: 12,
+      step: 1,
+      unit_of_measurement: "h",
+    }),
+    "time.lepas_charge_start_time": makeState("time.lepas_charge_start_time", "23:00:00"),
+    "select.lepas_charge_days": makeState("select.lepas_charge_days", "weekdays", {
+      options: ["all_days", "weekdays", "weekend", "mon_wed_fri", "tue_thu_sat", "custom"],
+      days: [1, 2, 3, 4, 5],
+    }),
+    "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "23:00 → (+1g) 01:00 · Lun–Ven", {
+      window_mode: "fixed",
+      start_time: "23:00",
+      end_time: "01:00",
+      next_day: true,
+      duration_hours: 2,
+      days: [1, 2, 3, 4, 5],
+      synced_with_car: syncedWithCar,
+    }),
+  }, lang);
+
+  const card = createCard({ layout: "compact", default_tab: "charging" }, makeDraftHass(true, "it"));
+  const root = card.shadowRoot;
+  const badge = root.querySelector('[data-bind="schedSyncBadge"]');
+  const durDown = root.querySelector('[data-action-id="charge_dur_down"]');
+  const durUp = root.querySelector('[data-action-id="charge_dur_up"]');
+  const durTxt = root.querySelector('[data-bind="chgDurText"]');
+  const timeInput = root.querySelector('[data-entity-input="time.lepas_charge_start_time"]');
+  const satChip = root.querySelector('[data-charge-day="6"]');
+  const smartBtn = root.querySelector('[data-charge-window-mode="smart_departure"]');
+  const fixedBtn = root.querySelector('[data-charge-window-mode="fixed"]');
+
+  assert.equal(badge.textContent, "Sincronizzato");
+  assert.equal(durTxt.textContent, "2 h");
+  assert.equal(card._chargeDraftDirty, false);
+
+  // Stepper clamps down to 1h and never triggers immediate number.set_value
+  durDown.click();
+  durDown.click();
+  assert.equal(card._hass.calls.length, 0);
+  assert.equal(card._chargeDraft.durationHours, 1);
+  assert.equal(durTxt.textContent, "1 h");
+  assert.equal(card._chargeDraftDirty, true);
+  assert.equal(badge.textContent, "Da applicare");
+  assert.equal(badge.classList.contains("is-amber"), true);
+
+  // Stepper clamps up to 12h
+  for (let i = 0; i < 15; i += 1) durUp.click();
+  assert.equal(card._chargeDraft.durationHours, 12);
+  assert.equal(durTxt.textContent, "12 h");
+
+  // Return to baseline duration (2h) clears dirty flag automatically
+  for (let i = 0; i < 10; i += 1) durDown.click();
+  assert.equal(card._chargeDraft.durationHours, 2);
+  assert.equal(card._chargeDraftDirty, false);
+  assert.equal(badge.textContent, "Sincronizzato");
+
+  // Edit startTime via input event + custom day + mode -> still 0 callService
+  timeInput.focus();
+  timeInput.value = "00:30";
+  timeInput.dispatchEvent(new Event("input", { bubbles: true }));
+  satChip.click();
+  assert.equal(card._hass.calls.length, 0);
+  assert.deepEqual(card._chargeDraft.days, [1, 2, 3, 4, 5, 6]);
+  assert.equal(card._chargeDraftDirty, true);
+
+  // focusout + unrelated HA re-render must preserve dirty draft
+  root.activeElement = null;
+  timeInput.dispatchEvent(new Event("focusout", { bubbles: true, composed: true }));
+  card.hass = makeDraftHass(false, "it");
+  assert.equal(timeInput.value, "00:30");
+  assert.equal(badge.textContent, "Da applicare");
+
+  // EN/NL draft badge labels
+  smartBtn.click();
+  card.hass = makeDraftHass(true, "en");
+  assert.equal(root.querySelector('[data-bind="schedSyncBadge"]').textContent, "To apply");
+  card.hass = makeDraftHass(true, "nl");
+  assert.equal(root.querySelector('[data-bind="schedSyncBadge"]').textContent, "Toepassen");
+  root.querySelector('[data-charge-window-mode="fixed"]').click();
+
+  // Revert back to HA baseline -> falls back to Da sincronizzare / Sincronizzato
+  card.hass = makeDraftHass(false, "it");
+  const timeInputIt = root.querySelector('[data-entity-input="time.lepas_charge_start_time"]');
+  timeInputIt.value = "23:00";
+  timeInputIt.dispatchEvent(new Event("change", { bubbles: true }));
+  root.querySelector('[data-charge-day="6"]').click();
+  assert.equal(card._chargeDraftDirty, false);
+  assert.equal(root.querySelector('[data-bind="schedSyncBadge"]').textContent, "Da sincronizzare");
+  assert.equal(card._hass.calls.length, 0);
+
+  // AB-LEP-020: disconnectedCallback() clears _chargeDraft and _chargeDraftDirty
+  root.querySelector('[data-charge-day="6"]').click();
+  assert.equal(card._chargeDraftDirty, true);
+  assert.ok(card._chargeDraft);
+  card.disconnectedCallback();
+  assert.equal(card._chargeDraft, null);
+  assert.equal(card._chargeDraftDirty, false);
+});
+
+test("Apply schedule contextual modal, strict sequential await order with custom days + entry_id, and fail-closed error preservation", async () => {
+  const deferredQueue = [];
+  const makeSeqHass = ({
+    mode = "off",
+    charging = true,
+    cable = "on",
+    startTime = "23:00:00",
+    duration = "6",
+    days = [1, 2, 3, 4, 5],
+    entryId = "cfg_lepas_42",
+  } = {}) => {
+    const h = makeFullHass({
+      "switch.lepas_charging": makeState("switch.lepas_charging", charging ? "on" : "off"),
+      "sensor.lepas_charging_status": makeState("sensor.lepas_charging_status", charging ? "Charging" : "Idle", {
+        charge_state: charging ? 1 : 0,
+      }),
+      "sensor.lepas_charging_power": makeState("sensor.lepas_charging_power", charging ? "6.6" : "0", {
+        unit_of_measurement: "kW",
+      }),
+      "binary_sensor.lepas_charging_cable": makeState("binary_sensor.lepas_charging_cable", cable),
+      "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", mode, {
+        options: ["off", "fixed", "smart_departure"],
+      }),
+      "time.lepas_charge_start_time": makeState("time.lepas_charge_start_time", startTime),
+      "number.lepas_charge_duration": makeState("number.lepas_charge_duration", duration, {
+        min: 1,
+        max: 12,
+        step: 1,
+      }),
+      "select.lepas_charge_days": makeState("select.lepas_charge_days", "weekdays", {
+        options: ["all_days", "weekdays", "weekend", "mon_wed_fri", "tue_thu_sat", "custom"],
+        days,
+      }),
+      "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "23:00 → (+1g) 05:00", {
+        window_mode: mode,
+        start_time: "23:00",
+        end_time: "05:00",
+        duration_hours: Number(duration),
+        days,
+        synced_with_car: true,
+        smart_preview_action: "enable",
+        smart_preview_start_time: "05:45",
+        smart_preview_end_time: "13:15",
+      }),
+      "button.lepas_apply_charging_schedule": makeState("button.lepas_apply_charging_schedule", "unknown"),
+    }, "it");
+    for (const id of Object.keys(h.entities)) {
+      h.entities[id].config_entry_id = entryId;
+    }
+    h.callService = (domain, service, data) => {
+      h.calls.push({ domain, service, data });
+      return new Promise((resolve, reject) => {
+        deferredQueue.push({ resolve, reject });
+      });
+    };
+    return h;
+  };
+
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  // 1. Contextual confirmation prompts
+  const card = createCard({ layout: "compact", default_tab: "charging" }, makeSeqHass({ mode: "off", charging: false, cable: "off" }));
+  const root = card.shadowRoot;
+  const applyBtn = root.querySelector('[data-bind="applySchedBtn"]');
+  const hintEl = root.querySelector('[data-bind="confirmDialogHint"]');
+  const actionTxtEl = root.querySelector('[data-bind="confirmDialogAction"]');
+  const confirmYes = root.querySelector('[data-dialog-action="confirm"]');
+  const cancelBtn = root.querySelector('[data-dialog-action="cancel"]');
+
+  assert.equal(applyBtn.querySelector("span").textContent, "Disattiva programmazione");
+  applyBtn.click();
+  assert.equal(hintEl.textContent, "La programmazione sarà disattivata in Home Assistant e sul timer a bordo auto. Continuare?");
+  assert.equal(actionTxtEl.textContent, "Disattiva programmazione");
+  cancelBtn.click();
+
+  // Off + plugged -> immediate charging warning
+  card.hass = makeSeqHass({ mode: "off", charging: false, cable: "on" });
+  applyBtn.click();
+  assert.equal(
+    hintEl.textContent,
+    "Cavo collegato: disattivando il timer in Home Assistant e sull'auto, la ricarica partirà immediatamente. Continuare?"
+  );
+  cancelBtn.click();
+
+  // Fixed while idle -> window summary confirm
+  root.querySelector('[data-charge-window-mode="fixed"]').click();
+  root.querySelector('[data-entity-input="time.lepas_charge_start_time"]').value = "23:30";
+  root.querySelector('[data-entity-input="time.lepas_charge_start_time"]').dispatchEvent(new Event("change", { bubbles: true }));
+  root.querySelector('[data-action-id="charge_dur_down"]').click();
+  applyBtn.click();
+  assert.equal(hintEl.textContent, "Il piano (23:30 → 04:30) verrà inviato all'auto. Continuare?");
+  assert.equal(actionTxtEl.textContent, "Applica piano");
+  cancelBtn.click();
+
+  // Fixed while chargingNow -> pause warning with plan window
+  card.hass = makeSeqHass({ mode: "off", charging: true, cable: "on" });
+  applyBtn.click();
+  assert.equal(
+    hintEl.textContent,
+    "L'auto è attualmente in ricarica: applicando il piano (23:30 → 04:30) la ricarica verrà messa in pausa fino all'orario previsto. Continuare?"
+  );
+  cancelBtn.click();
+
+  // 2. Strict sequential await: select_option -> lepas.set_charging_schedule (custom days + entry_id) -> button.press
+  // Toggle days from [1,2,3,4,5] -> [1,3,6] (drop 2,4,5 and add 6)
+  root.querySelector('[data-charge-day="2"]').click();
+  root.querySelector('[data-charge-day="4"]').click();
+  root.querySelector('[data-charge-day="5"]').click();
+  root.querySelector('[data-charge-day="6"]').click();
+  root.querySelector('[data-entity-input="time.lepas_charge_start_time"]').value = "01:15";
+  root.querySelector('[data-entity-input="time.lepas_charge_start_time"]').dispatchEvent(new Event("change", { bubbles: true }));
+  root.querySelector('[data-action-id="charge_dur_down"]').click(); // 5 -> 4h
+
+  assert.equal(card._hass.calls.length, 0);
+  applyBtn.click();
+  confirmYes.click();
+
+  // Step 1 only until first promise resolves
+  assert.equal(card._hass.calls.length, 1);
+  assert.deepEqual(card._hass.calls[0], {
+    domain: "select",
+    service: "select_option",
+    data: { entity_id: "select.lepas_charge_window_mode", option: "fixed" },
+  });
+
+  deferredQueue.shift().resolve();
+  await flush();
+
+  // Step 2 only after Step 1 resolved
+  assert.equal(card._hass.calls.length, 2);
+  assert.deepEqual(card._hass.calls[1], {
+    domain: "lepas",
+    service: "set_charging_schedule",
+    data: {
+      start_time: "01:15",
+      duration_hours: 4,
+      days: [1, 3, 6],
+      apply: false,
+      entry_id: "cfg_lepas_42",
+    },
+  });
+
+  deferredQueue.shift().resolve();
+  await flush();
+
+  // Step 3 only after Step 2 resolved; draft still alive until Step 3 resolves
+  assert.equal(card._hass.calls.length, 3);
+  assert.deepEqual(card._hass.calls[2], {
+    domain: "button",
+    service: "press",
+    data: { entity_id: "button.lepas_apply_charging_schedule" },
+  });
+  assert.equal(card._chargeDraftDirty, true);
+
+  deferredQueue.shift().resolve();
+  await flush();
+
+  assert.equal(card._chargeDraftDirty, false);
+  assert.equal(card._chargeDraft.mode, "off");
+  assert.ok(card._cooldowns.apply_charging_schedule && card._cooldowns.apply_charging_schedule.until > Date.now(), "Success must arm 8s cooldown");
+  card.disconnectedCallback();
+
+  // 3. Fail-closed on Step 1 failure -> stops before Step 2/3 and keeps draft
+  const errCard1 = createCard({ layout: "compact", default_tab: "charging" }, makeSeqHass({ mode: "off", charging: false }));
+  const r1 = errCard1.shadowRoot;
+  r1.querySelector('[data-charge-window-mode="smart_departure"]').click();
+  r1.querySelector('[data-bind="applySchedBtn"]').click();
+  r1.querySelector('[data-dialog-action="confirm"]').click();
+  assert.equal(errCard1._hass.calls.length, 1);
+  deferredQueue.shift().reject(new Error("Mode switch timeout"));
+  await flush();
+  assert.equal(errCard1._hass.calls.length, 1, "Must abort before button.press on Step 1 error");
+  assert.equal(errCard1._chargeDraftDirty, true);
+  assert.equal(errCard1._chargeDraft.mode, "smart_departure");
+  assert.ok(r1.querySelector('[role="alert"].error-banner').textContent.includes("Mode switch timeout"));
+  errCard1.disconnectedCallback();
+
+  // 4. Fail-closed on Step 2 failure -> stops before Step 3 and keeps draft
+  const errCard2 = createCard({ layout: "compact", default_tab: "charging" }, makeSeqHass({ mode: "off", charging: false }));
+  const r2 = errCard2.shadowRoot;
+  r2.querySelector('[data-charge-window-mode="fixed"]').click();
+  r2.querySelector('[data-charge-day="7"]').click();
+  r2.querySelector('[data-bind="applySchedBtn"]').click();
+  r2.querySelector('[data-dialog-action="confirm"]').click();
+  assert.equal(errCard2._hass.calls.length, 1);
+  deferredQueue.shift().resolve();
+  await flush();
+  assert.equal(errCard2._hass.calls.length, 2);
+  deferredQueue.shift().reject(new Error("Schedule RPC error"));
+  await flush();
+  assert.equal(errCard2._hass.calls.length, 2, "Must abort before button.press on Step 2 error");
+  assert.equal(errCard2._chargeDraftDirty, true);
+  assert.deepEqual(errCard2._chargeDraft.days, [1, 2, 3, 4, 5, 7]);
+  assert.ok(r2.querySelector('[role="alert"].error-banner').textContent.includes("Schedule RPC error"));
+  errCard2.disconnectedCallback();
+
+  // 5. Fail-closed on Step 3 failure -> keeps draft
+  const errCard3 = createCard({ layout: "compact", default_tab: "charging" }, makeSeqHass({ mode: "off", charging: false }));
+  const r3 = errCard3.shadowRoot;
+  r3.querySelector('[data-charge-window-mode="fixed"]').click();
+  r3.querySelector('[data-bind="applySchedBtn"]').click();
+  r3.querySelector('[data-dialog-action="confirm"]').click();
+  deferredQueue.shift().resolve();
+  await flush();
+  assert.equal(errCard3._hass.calls.length, 2);
+  assert.equal(errCard3._hass.calls[1].domain, "button");
+  deferredQueue.shift().reject(new Error("Apply button failed"));
+  await flush();
+  assert.equal(errCard3._chargeDraftDirty, true);
+  assert.equal(errCard3._chargeDraft.mode, "fixed");
+  assert.ok(r3.querySelector('[role="alert"].error-banner').textContent.includes("Apply button failed"));
+  errCard3.disconnectedCallback();
+});
+
+test("Smart departure timeline during charging_active never shows live bar, renders depChargeStartText, and car_in_use never gates applySchedBtn (AB-LEP-016)", async () => {
+  const hass = makeFullHass({
+    "switch.lepas_charging": makeState("switch.lepas_charging", "on"),
+    "sensor.lepas_charging_status": makeState("sensor.lepas_charging_status", "Charging", { charge_state: 1 }),
+    "sensor.lepas_charging_power": makeState("sensor.lepas_charging_power", "6.6", { unit_of_measurement: "kW" }),
+    "binary_sensor.lepas_high_voltage_active": makeState("binary_sensor.lepas_high_voltage_active", "on", {
+      car_in_use: true,
+    }),
+    "select.lepas_charge_window_mode": makeState("select.lepas_charge_window_mode", "smart_departure", {
+      options: ["off", "fixed", "smart_departure"],
+    }),
+    "sensor.lepas_scheduled_charging_window": makeState("sensor.lepas_scheduled_charging_window", "22:56 → (+1g) 06:26", {
+      window_mode: "smart_departure",
+      effective_action: "noop",
+      plan_reason: "charging_active",
+      smart_preview_action: "enable",
+      smart_preview_start_time: "05:45",
+      smart_preview_end_time: "13:15",
+      smart_preview_target_time: "13:15",
+      smart_preview_next_day: false,
+      synced_with_car: true,
+    }),
+    "sensor.lepas_next_departure": makeState("sensor.lepas_next_departure", "Domani gio 13:25 (clima 13:15)", {
+      departure_at: "2026-11-19T13:25:00+01:00",
+      planned_charge_start: "05:45",
+    }),
+    "button.lepas_apply_charging_schedule": makeState("button.lepas_apply_charging_schedule", "unknown"),
+  }, "it");
+
+  const card = createCard({ layout: "compact", default_tab: "charging" }, hass);
+  const root = card.shadowRoot;
+  const track = root.querySelector('[data-bind="timelineTrack"]');
+  const swTxt = root.querySelector('[data-bind="schedWindowText"]');
+  const depStartTxt = root.querySelector('[data-bind="depChargeStartText"]');
+  const applyBtn = root.querySelector('[data-bind="applySchedBtn"]');
+  const hintEl = root.querySelector('[data-bind="confirmDialogHint"]');
+
+  assert.equal(track.getAttribute("data-timeline-kind"), "scheduled");
+  assert.notEqual(track.getAttribute("data-timeline-kind"), "live");
+  assert.equal(swTxt.textContent, "05:45 → 13:15");
+  assert.equal(depStartTxt.textContent, "Avvio stimato: 05:45 (fine ~13:15) · Domani gio 13:25 (clima 13:15)");
+
+  // AB-LEP-016: car_in_use: true must never disable or tag applySchedBtn
+  assert.equal(applyBtn.disabled, false);
+  assert.equal(applyBtn.classList.contains("is-car-in-use"), false);
+  applyBtn.click();
+  assert.equal(root.querySelector('dialog[data-bind="confirmDialog"]').open, true);
+  assert.equal(
+    hintEl.textContent,
+    "L'auto è attualmente in ricarica: applicando il piano (05:45 → 13:15) la ricarica verrà messa in pausa fino all'orario previsto. Continuare?"
+  );
+  root.querySelector('[data-dialog-action="confirm"]').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(hass.calls.some((c) => c.domain === "button" && c.service === "press" && c.data.entity_id === "button.lepas_apply_charging_schedule"), true);
+  card.disconnectedCallback();
+});
+
+test("lepas-card.js enforces strict ES2019 syntax without optional chaining or nullish coalescing (AB-LEP-023)", () => {
+  const cardSrc = readFileSync(new URL("../custom_components/lepas/lovelace/lepas-card.js", import.meta.url), "utf8");
+  assert.equal(/\?\./.test(cardSrc), false, "lepas-card.js must not use optional chaining (?.)");
+  assert.equal(/\?\?/.test(cardSrc), false, "lepas-card.js must not use nullish coalescing (??)");
+});
+
+
 

@@ -141,8 +141,8 @@ async def test_plugin_home_debounce_20s_and_cancel_on_unplug(
     assert body["mainSwitch"] == 1
     plan = body["chargeAppointPlans"][0]
     # 50% missing of 18.4 kWh = 9.2 kWh at 2.3*0.90 kW + 25m = 291.7m -> ceil 15m = 300m
-    # 07:00 CET - 300m = 02:00 CET = 01:00 UTC (60m)
-    assert plan["startTime"] == 60
+    # 07:00 CET - 15m preclimate = 06:45 CET - 300m = 01:45 CET = 00:45 UTC (45m)
+    assert plan["startTime"] == 45
     assert plan["startTime"] % 15 == 0
     assert plan["timeConsuming"] == 300
     assert plan["switchStatus"] == 1
@@ -387,8 +387,8 @@ async def test_fixed_mode_quick_override_preserves_charge_start_minutes(
     assert len(sent) == 1
     assert sent[0][0] == "ricarica_prog_on"
     # 20% of 18.4 kWh = 3.68 kWh / (2.3 * 0.9) * 60 + 25 = 131.67m -> 135m
-    # 07:00 CET - 135m = 04:45 CET = 03:45 UTC (225m)
-    assert sent[0][1]["chargeAppointPlans"][0]["startTime"] == 225
+    # 07:00 CET - 15m preclimate = 06:45 CET - 135m = 04:30 CET = 03:30 UTC (210m)
+    assert sent[0][1]["chargeAppointPlans"][0]["startTime"] == 210
     assert sent[0][1]["chargeAppointPlans"][0]["timeConsuming"] == 135
 
     # Quick departure expires while plugged at home -> restores fixed 23:00 CET (22:00 UTC = 1320)
@@ -806,20 +806,20 @@ async def test_apply_and_switch_on_use_smart_departure_plan_without_overrides(ha
 
         plan = coord.evaluate_charge_plan(now)
         assert plan.action == "enable"
-        assert plan.start_minutes == 5 * 60 + 15  # 05:15 CET
+        assert plan.start_minutes == 5 * 60  # 09:15 - 15m preclimate = 09:00 - 240m = 05:00 CET
         assert plan.duration_minutes == 240
         assert plan.days == (1,)
 
-        # 1. async_apply_charging_schedule() without overrides sends Smart plan (240 min, [1], 04:15 UTC = 255)
+        # 1. async_apply_charging_schedule() without overrides sends Smart plan (240 min, [1], 04:00 UTC = 240)
         await coord.async_apply_charging_schedule()
         assert len(sent) == 1
         assert sent[0][0] == "ricarica_prog_on"
         wire = sent[0][1]["chargeAppointPlans"][0]
         assert wire["timeConsuming"] == 240
         assert wire["cycleData"] == [1]
-        assert wire["startTime"] == 4 * 60 + 15
+        assert wire["startTime"] == 4 * 60
         assert wire["switchStatus"] == 1
-        assert coord._last_synced_charge_sig[:4] == ("enable", 5 * 60 + 15, 240, (1,))
+        assert coord._last_synced_charge_sig[:4] == ("enable", 5 * 60, 240, (1,))
 
         # 2. LepasScheduledChargeSwitch._plan(1) uses Smart plan; _plan(0) keeps manual fallback
         sw = LepasScheduledChargeSwitch(coord)
@@ -827,7 +827,7 @@ async def test_apply_and_switch_on_use_smart_departure_plan_without_overrides(ha
         on_wire = sw._plan(1)
         assert on_wire["timeConsuming"] == 240
         assert on_wire["cycleData"] == [1]
-        assert on_wire["startTime"] == 4 * 60 + 15
+        assert on_wire["startTime"] == 4 * 60
         assert on_wire["switchStatus"] == 1
 
         off_wire = sw._plan(0)
@@ -851,5 +851,182 @@ async def test_apply_and_switch_on_use_smart_departure_plan_without_overrides(ha
         assert ovr["timeConsuming"] == 360
         assert ovr["startTime"] == 0  # 01:00 CET -> 00:00 UTC
         assert ovr["cycleData"] == [2]
+    finally:
+        coord.async_stop()
+
+
+async def test_async_apply_charging_schedule_all_modes_and_fail_closed(
+    hass: HomeAssistant, monkeypatch
+) -> None:
+    rome = ZoneInfo("Europe/Rome")
+    hass.config.time_zone = "Europe/Rome"
+    now_local = datetime(2026, 11, 16, 22, 0, tzinfo=rome)
+    monkeypatch.setattr(dt_util, "now", lambda: now_local)
+    monkeypatch.setattr(dt_util, "utcnow", lambda: now_local.astimezone(UTC))
+
+    _entry, coord, sent = _make_coord(hass, monkeypatch, entry_id="apply_all_modes")
+    hits: list[int] = []
+    unsub = coord.async_add_listener(lambda: hits.append(1))
+    try:
+        coord.position = {"lat": HOME_LAT, "lon": HOME_LON}
+        coord.charge_start_minutes = 23 * 60
+        coord.charge_duration_hours = 6
+        coord.charge_days = [1, 2, 3, 4, 5, 6, 7]
+        coord.home_charge_power = 2.3
+        coord.home_charge_power_auto = False
+        coord.departure_weekly[2] = (True, 7 * 60)  # Tue 07:00 CET -> target 06:45 CET
+        coord.data = {
+            "position": {"lat": HOME_LAT, "lon": HOME_LON},
+            "realtime": {"dumpEnergy": "60", "chargeGunState": "1", "chargeState": "0"},
+            "fields": {"chargeGunState": "1", "chargeState": "0"},
+        }
+
+        # 1. mode="off" -> sends ricarica_prog_off and sets ("disable", None, None, (), "mode_off")
+        coord.set_charge_window_mode("off", sync_charge=False)
+        hits.clear()
+        await coord.async_apply_charging_schedule()
+        assert len(sent) == 1
+        assert sent[0][0] == "ricarica_prog_off"
+        assert sent[0][1]["mainSwitch"] == 0
+        assert sent[0][1]["chargeAppointPlans"][0]["switchStatus"] == 0
+        assert coord._last_synced_charge_sig == ("disable", None, None, (), "mode_off")
+        assert len(hits) >= 1
+
+        # 2. mode="smart_departure" + chargeState == 1 -> sends ricarica_prog_on with Smart params
+        sent.clear()
+        coord.set_charge_window_mode("smart_departure", sync_charge=False)
+        coord.data["fields"]["chargeState"] = "1"
+        coord.data["realtime"]["chargeState"] = "1"
+        active_plan = coord.evaluate_charge_plan(now_local)
+        assert active_plan.reason == "charging_active"
+        await coord.async_apply_charging_schedule()
+        assert len(sent) == 1
+        assert sent[0][0] == "ricarica_prog_on"
+        assert sent[0][1]["mainSwitch"] == 1
+        assert sent[0][1]["chargeAppointPlans"][0]["timeConsuming"] == 240
+        assert coord._last_desired_charge_plan is not None
+        assert coord._last_desired_charge_plan.reason == "charging_active"
+        assert coord._last_synced_charge_sig is not None
+        assert coord._last_synced_charge_sig[0] == "enable"
+
+        # 3. mode="smart_departure" + late_plug_in -> sends ricarica_prog_off
+        sent.clear()
+        coord.data["fields"]["chargeState"] = "0"
+        coord.data["realtime"]["chargeState"] = "0"
+        late_now = datetime(2026, 11, 17, 5, 30, tzinfo=rome)
+        monkeypatch.setattr(dt_util, "now", lambda: late_now)
+        await coord.async_apply_charging_schedule()
+        assert len(sent) == 1
+        assert sent[0][0] == "ricarica_prog_off"
+        assert coord._last_synced_charge_sig == ("disable", None, None, (), "late_plug_in")
+
+        # 4. mode="smart_departure" + away_bypass -> sends ricarica_prog_off
+        sent.clear()
+        monkeypatch.setattr(dt_util, "now", lambda: now_local)
+        coord.position = {"lat": AWAY_LAT, "lon": AWAY_LON}
+        coord.data["position"] = dict(coord.position)
+        await coord.async_apply_charging_schedule()
+        assert len(sent) == 1
+        assert sent[0][0] == "ricarica_prog_off"
+        assert coord._last_synced_charge_sig == ("disable", None, None, (), "away_bypass")
+
+        # 5. mode="smart_departure" + already_charged (noop) -> sends nothing, notifies listeners
+        sent.clear()
+        coord.position = {"lat": HOME_LAT, "lon": HOME_LON}
+        coord.data["position"] = dict(coord.position)
+        coord.data["fields"]["chargeState"] = "2"
+        coord.data["realtime"]["chargeState"] = "2"
+        prev_sig = coord._last_synced_charge_sig
+        hits.clear()
+        await coord.async_apply_charging_schedule()
+        assert sent == []
+        assert coord._last_synced_charge_sig == prev_sig
+        assert len(hits) >= 1
+
+        # 6. mode="fixed" with away_bypass & chargeState == 1 -> sends ricarica_prog_on fixed schedule
+        sent.clear()
+        coord.position = {"lat": AWAY_LAT, "lon": AWAY_LON}
+        coord.data["position"] = dict(coord.position)
+        coord.data["fields"]["chargeState"] = "1"
+        coord.data["realtime"]["chargeState"] = "1"
+        coord.charge_start_minutes = 23 * 60
+        coord.set_charge_window_mode("fixed", sync_charge=False)
+        await coord.async_apply_charging_schedule()
+        assert len(sent) == 1
+        assert sent[0][0] == "ricarica_prog_on"
+        assert sent[0][1]["chargeAppointPlans"][0]["timeConsuming"] == 360
+        assert coord._last_synced_charge_sig == (
+            "enable",
+            23 * 60,
+            360,
+            (1, 2, 3, 4, 5, 6, 7),
+            "fixed",
+        )
+
+        # 7. Fail-closed on cloud error: _last_synced_charge_sig is never mutated
+        async def failing_send(key: str, params: dict | None = None) -> str:
+            raise HomeAssistantError("cloud fail")
+
+        monkeypatch.setattr(coord, "async_send_command", failing_send)
+        sentinel_sig = ("enable", 120, 180, (1,), "sentinel")
+        for mode_name in ("off", "smart_departure", "fixed"):
+            coord.position = {"lat": HOME_LAT, "lon": HOME_LON}
+            coord.data["position"] = dict(coord.position)
+            coord.data["fields"]["chargeState"] = "0"
+            coord.data["realtime"]["chargeState"] = "0"
+            coord._last_synced_charge_sig = sentinel_sig
+            coord.set_charge_window_mode(mode_name, sync_charge=False)
+            with pytest.raises(HomeAssistantError, match="cloud fail"):
+                await coord.async_apply_charging_schedule()
+            assert coord._last_synced_charge_sig == sentinel_sig
+    finally:
+        unsub()
+        coord.async_stop()
+
+
+async def test_preview_smart_charge_plan_non_mutating(
+    hass: HomeAssistant, monkeypatch
+) -> None:
+    rome = ZoneInfo("Europe/Rome")
+    hass.config.time_zone = "Europe/Rome"
+    now_local = datetime(2026, 11, 16, 22, 0, tzinfo=rome)
+    monkeypatch.setattr(dt_util, "now", lambda: now_local)
+
+    _entry, coord, _sent = _make_coord(hass, monkeypatch, entry_id="preview_non_mut")
+    try:
+        coord.position = {"lat": HOME_LAT, "lon": HOME_LON}
+        coord.charge_start_minutes = 23 * 60
+        coord.charge_duration_hours = 6
+        coord.home_charge_power = 2.3
+        coord.home_charge_power_auto = False
+        coord.departure_weekly[2] = (True, 7 * 60)  # Tue 07:00 CET
+        coord.data = {
+            "position": {"lat": HOME_LAT, "lon": HOME_LON},
+            "realtime": {"dumpEnergy": "80", "chargeGunState": "1", "chargeState": "1"},
+            "fields": {"chargeGunState": "1", "chargeState": "1"},
+        }
+
+        # Seed _last_desired_charge_plan in "off" mode with chargeState == 1
+        coord.set_charge_window_mode("off", sync_charge=False)
+        last_plan = coord.evaluate_charge_plan(now_local)
+        assert last_plan.reason == "mode_off"
+
+        preview = coord.preview_smart_charge_plan(now_local)
+        assert preview.action == "enable"
+        assert preview.reason == "smart_home"
+        assert preview.target_time == "06:45"
+        assert preview.start_minutes == 4 * 60 + 30
+        assert preview.duration_minutes == 135
+        # Must never mutate _last_desired_charge_plan or charge_start_minutes
+        assert coord._last_desired_charge_plan is last_plan
+        assert coord.charge_start_minutes == 23 * 60
+
+        # Respects departure_climate_mode="off" without mutating state
+        coord.departure_climate_mode = "off"
+        preview_nocli = coord.preview_smart_charge_plan(now_local)
+        assert preview_nocli.target_time == "07:00"
+        assert preview_nocli.start_minutes == 4 * 60 + 45
+        assert coord._last_desired_charge_plan is last_plan
+        assert coord.charge_start_minutes == 23 * 60
     finally:
         coord.async_stop()

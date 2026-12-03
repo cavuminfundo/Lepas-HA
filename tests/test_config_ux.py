@@ -244,9 +244,9 @@ async def test_quick_departure_sync_and_time_updates_and_auto_reset(
 
         assert coord.quick_departure_enabled is True
         assert hass.states.get("switch.lepas_quick_departure").state == "on"
-        # 07:00 - 6h = 01:00 -> reflected on time.lepas_charge_start_time
-        assert coord.charge_start_minutes == 60
-        assert hass.states.get("time.lepas_charge_start_time").state == "01:00:00"
+        # 07:00 - 10m clima - 6h = 00:50 -> floor 15m = 00:45 -> reflected on time.lepas_charge_start_time
+        assert coord.charge_start_minutes == 45
+        assert hass.states.get("time.lepas_charge_start_time").state == "00:45:00"
         assert any(k == "ricarica_prog_on" for k, _ in sent)
 
         # Auto-reset when preclimate fires for quick departure
@@ -354,9 +354,9 @@ async def test_number_notify_schedule_and_climate_target_temp_sync(
         )
         await hass.async_block_till_done(wait_background_tasks=True)
         assert coord.charge_duration_hours == 4
-        # 07:00 - 4h = 03:00 (180 min)
-        assert coord.charge_start_minutes == 180
-        assert hass.states.get("time.lepas_charge_start_time").state == "03:00:00"
+        # 07:00 - 10m clima - 4h = 02:50 -> floor 15m = 02:45 (165 min)
+        assert coord.charge_start_minutes == 165
+        assert hass.states.get("time.lepas_charge_start_time").state == "02:45:00"
 
         # Switch to weekly departure for weekly pre-heating duration assertions
         coord.quick_departure_enabled = False
@@ -856,6 +856,7 @@ async def test_apply_charging_schedule_button(
         assert ent_entry is not None
         assert ent_entry.entity_category == EntityCategory.CONFIG
 
+        coord.set_charge_window_mode("fixed", sync_charge=False)
         coord.charge_start_minutes = 23 * 60
         coord.charge_duration_hours = 6
         coord.charge_days = [1, 2, 3, 4, 5]
@@ -986,7 +987,7 @@ async def test_charging_window_and_next_departure_sensors_multilang_and_riepilog
             assert nd.attributes["weekday"] == 1
             assert nd.attributes["climate_mode"] == "at_home"
             assert nd.attributes["sync_charging"] is True
-            assert nd.attributes["planned_charge_start"] == "12:00"
+            assert nd.attributes["planned_charge_start"] == "11:45"
             assert nd.attributes["departure_at"] == "2026-11-16T18:00:00+00:00"
             assert nd.attributes["climate_start_at"] == "2026-11-16T17:45:00+00:00"
 

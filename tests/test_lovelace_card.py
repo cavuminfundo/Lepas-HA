@@ -228,6 +228,8 @@ def test_smart_charging_window_controls_labels_and_antibodies() -> None:
         "home_charge_power",
         "homePower",
         "chargeWindowMode",
+        "applySchedBtn",
+        "apply_charging_schedule",
     ):
         assert forbidden not in apply_block_match.group(0), (
             f"AB-LEP-016 violation: applyCarInUseState must not reference {forbidden}"
@@ -254,3 +256,46 @@ def test_quick_departure_panel_and_three_schedule_tabs() -> None:
         '"Partenze programmate"',
     ):
         assert expected in source, f"Missing {expected} in lepas-card.js"
+
+
+def test_scheduled_charging_redesign_draft_and_antibodies() -> None:
+    """Verify read-only car status bar, draft model, plan-only timeline, and AB-LEP-016/020."""
+    source = CARD_JS.read_text(encoding="utf-8")
+
+    for removed in ("schedToggleBtn", "scheduled_charging_toggle", "makeLive"):
+        assert removed not in source, f"Obsolete token {removed} must be removed from lepas-card.js"
+
+    for expected in (
+        'data-bind="schedCarStatusBar"',
+        'data-bind="schedOffBox"',
+        "_chargeDraft",
+        "_chargeDraftDirty",
+        "smart_preview_start_time",
+        "smart_preview_end_time",
+        "smart_preview_action",
+        "smart_preview_target_time",
+        '"Disattiva programmazione"',
+        '"Disable schedule"',
+        '"Schema uitschakelen"',
+        '"Da applicare"',
+        '"To apply"',
+        '"Toepassen"',
+    ):
+        assert expected in source, f"Missing {expected} in lepas-card.js"
+
+    # AB-LEP-016: applyCarInUseState must never be called on applySchedBtn
+    assert not re.search(r"applyCarInUseState\([^)]*applySchedBtn", source), (
+        "AB-LEP-016 violation: applyCarInUseState must not gate applySchedBtn"
+    )
+
+    # AB-LEP-020: Forbidden depChargeStartEl fallback regex and disconnectedCallback draft cleanup
+    assert not re.search(
+        r"if\s*\(\s*pStartChg\s*\)\s*\{[^}]*\}\s*else\s*\{\s*depChargeStartEl\.textContent\s*=\s*t\.noDeparturePlanned",
+        source,
+    ), "AB-LEP-020 violation: depChargeStartEl must not short-circuit to t.noDeparturePlanned"
+
+    dc_match = re.search(r"disconnectedCallback\(\)\s*\{[\s\S]{0,900}?\n\s{4}\}", source)
+    assert dc_match is not None, "disconnectedCallback missing in lepas-card.js"
+    assert "this._chargeDraft = null;" in dc_match.group(0)
+    assert "this._chargeDraftDirty = false;" in dc_match.group(0)
+

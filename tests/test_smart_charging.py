@@ -90,7 +90,7 @@ def test_estimate_ac_and_dc_durations():
         charge_kind="ac",
         max_duration_hours=6,
     )
-    assert ac_10_capped.duration_minutes == 360
+    assert ac_10_capped.duration_minutes == 510
 
     ac_99 = estimate_smart_charge_plan(
         soc_pct=99.0,
@@ -232,18 +232,28 @@ def test_estimate_fallback_on_missing_or_degraded_soc():
     assert clamped_low.duration_minutes == 30
 
 
-def test_select_charge_departure_quick_override_even_if_later():
+def test_select_charge_departure_chronological_precedence():
     tz = ZoneInfo("Europe/Rome")
     now = datetime(2026, 11, 26, 20, 0, tzinfo=tz)  # Thursday
     weekly = {5: (True, 8 * 60)}  # Friday 08:00
 
-    occ, override_active = select_charge_departure_occurrence(
+    # Weekly (08:00) is earlier than quick (10:00) -> weekly wins
+    occ_early_w, override_early_w = select_charge_departure_occurrence(
         now, weekly, quick_enabled=True, quick_minutes=10 * 60, clima_duration_min=15
+    )
+    assert override_early_w is False
+    assert occ_early_w is not None
+    assert occ_early_w.source == "weekly"
+    assert occ_early_w.departure_at == datetime(2026, 11, 27, 8, 0, tzinfo=tz)
+
+    # Quick (07:30) is earlier than weekly (08:00) -> quick wins
+    occ, override_active = select_charge_departure_occurrence(
+        now, weekly, quick_enabled=True, quick_minutes=7 * 60 + 30, clima_duration_min=15
     )
     assert override_active is True
     assert occ is not None
     assert occ.source == "quick"
-    assert occ.departure_at == datetime(2026, 11, 27, 10, 0, tzinfo=tz)
+    assert occ.departure_at == datetime(2026, 11, 27, 7, 30, tzinfo=tz)
 
     occ_w, override_w = select_charge_departure_occurrence(
         now, weekly, quick_enabled=False, quick_minutes=10 * 60, clima_duration_min=15
@@ -309,27 +319,27 @@ def test_resolve_desired_charge_schedule_all_branches():
     assert p_fixed.target_key == "fixed"
     assert p_fixed.quick_override_active is False
 
-    p_fixed_quick = _resolve_base(mode="fixed", quick_enabled=True)
+    p_fixed_quick = _resolve_base(mode="fixed", quick_enabled=True, quick_minutes=7 * 60 + 30)
     assert p_fixed_quick.action == "enable"
     assert p_fixed_quick.reason == "quick_override"
     assert p_fixed_quick.quick_override_active is True
-    # 10:00 - 135m = 07:45 (465m)
-    assert p_fixed_quick.start_minutes == 7 * 60 + 45
+    # 07:30 - 15m clima - 135m = 05:00 (300m)
+    assert p_fixed_quick.start_minutes == 5 * 60
     assert p_fixed_quick.duration_minutes == 135
     assert p_fixed_quick.target_key.startswith("quick:")
 
-    p_smart_quick = _resolve_base(mode="smart_departure", quick_enabled=True)
+    p_smart_quick = _resolve_base(mode="smart_departure", quick_enabled=True, quick_minutes=7 * 60 + 30)
     assert p_smart_quick.action == "enable"
     assert p_smart_quick.reason == "quick_override"
     assert p_smart_quick.quick_override_active is True
-    assert p_smart_quick.start_minutes == 7 * 60 + 45
+    assert p_smart_quick.start_minutes == 5 * 60
 
     p_smart_weekly = _resolve_base(mode="smart_departure", quick_enabled=False)
     assert p_smart_weekly.action == "enable"
     assert p_smart_weekly.reason == "smart_home"
     assert p_smart_weekly.quick_override_active is False
-    # 08:00 - 135m = 05:45 (345m)
-    assert p_smart_weekly.start_minutes == 5 * 60 + 45
+    # 08:00 - 15m clima - 135m = 05:30 (330m)
+    assert p_smart_weekly.start_minutes == 5 * 60 + 30
     assert p_smart_weekly.duration_minutes == 135
     assert p_smart_weekly.days == (5,)
     assert p_smart_weekly.ref_date == date(2026, 11, 27)
@@ -353,7 +363,7 @@ def test_resolve_desired_charge_schedule_all_branches():
     # Boundary: smart_start at 2026-11-27 19:45, now at 2026-11-26 20:00 -> exactly 23h45m -> allowed!
     p_boundary_ok = _resolve_base(
         now=datetime(2026, 11, 26, 20, 0, tzinfo=tz),
-        weekly={5: (True, 22 * 60)},  # 22:00 - 135m = 19:45 (delta == 23h45m)
+        weekly={5: (True, 22 * 60 + 15)},  # 22:15 - 15m clima - 135m = 19:45 (delta == 23h45m)
     )
     assert p_boundary_ok.action == "enable"
     assert p_boundary_ok.reason == "smart_home"
@@ -361,7 +371,7 @@ def test_resolve_desired_charge_schedule_all_branches():
     # 1 minute past 23h45m -> disable
     p_boundary_over = _resolve_base(
         now=datetime(2026, 11, 26, 19, 59, tzinfo=tz),
-        weekly={5: (True, 22 * 60)},
+        weekly={5: (True, 22 * 60 + 15)},
     )
     assert p_boundary_over.action == "disable"
     assert p_boundary_over.reason == "no_departure_24h"
@@ -394,53 +404,53 @@ def test_resolve_desired_charge_schedule_all_branches():
 
 def test_smart_start_midnight_and_dst_alignment():
     tz = ZoneInfo("Europe/Rome")
-    # Midnight wrap with 15-min floor alignment: departure Fri 00:20, dur=135m -> raw 22:05 -> floor 22:00 Thu
+    # Midnight wrap with 15-min floor alignment: departure Fri 00:20, clima 15m -> target 00:05, dur=135m -> raw 21:50 -> floor 21:45 Thu
     p_midnight = _resolve_base(
         now=datetime(2026, 11, 26, 18, 0, tzinfo=tz),
         weekly={5: (True, 20)},
         soc_pct=80.0,
     )
     assert p_midnight.action == "enable"
-    assert p_midnight.start_minutes == 22 * 60
+    assert p_midnight.start_minutes == 21 * 60 + 45
     assert p_midnight.start_minutes % 15 == 0
     assert p_midnight.duration_minutes == 135
     assert p_midnight.ref_date == date(2026, 11, 26)
     assert p_midnight.days == (4,)
 
     # Spring-forward DST (2026-03-29 Europe/Rome skips 02:00->03:00):
-    # Sun 07:00 CEST (05:00 UTC), soc=50% -> 300m (5h) -> 00:00 UTC = Sun 01:00 CET
+    # Sun 07:00 CEST (05:00 UTC), clima 15m -> target 06:45 CEST (04:45 UTC), soc=50% -> 300m (5h) -> 23:45 UTC Sat = Sun 00:45 CET
     p_spring = _resolve_base(
         now=datetime(2026, 3, 28, 21, 0, tzinfo=tz),
         weekly={7: (True, 7 * 60)},
         soc_pct=50.0,
     )
     assert p_spring.action == "enable"
-    assert p_spring.start_minutes == 60
+    assert p_spring.start_minutes == 45
     assert p_spring.start_minutes % 15 == 0
     assert p_spring.ref_date == date(2026, 3, 29)
     assert p_spring.days == (7,)
     utc_min, utc_days = local_schedule_to_utc(
         p_spring.start_minutes, p_spring.days, tz, ref_date=p_spring.ref_date
     )
-    assert utc_min == 0
-    assert utc_days == [7]
+    assert utc_min == 23 * 60 + 45
+    assert utc_days == [6]
 
     # Fall-back DST (2026-10-25 Europe/Rome repeats 02:00->03:00):
-    # Sun 08:00 CET (07:00 UTC), soc=50% -> 300m (5h) -> 02:00 UTC = Sun 03:00 CET (non-ambiguous)
+    # Sun 08:00 CET (07:00 UTC), clima 15m -> target 07:45 CET (06:45 UTC), soc=50% -> 300m (5h) -> 01:45 UTC = Sun 02:45 CET (165m)
     p_fall = _resolve_base(
         now=datetime(2026, 10, 24, 21, 0, tzinfo=tz),
         weekly={7: (True, 8 * 60)},
         soc_pct=50.0,
     )
     assert p_fall.action == "enable"
-    assert p_fall.start_minutes == 3 * 60
+    assert p_fall.start_minutes == 165
     assert p_fall.start_minutes % 15 == 0
     assert p_fall.ref_date == date(2026, 10, 25)
     assert p_fall.days == (7,)
     utc_fall_min, utc_fall_days = local_schedule_to_utc(
         p_fall.start_minutes, p_fall.days, tz, ref_date=p_fall.ref_date
     )
-    assert utc_fall_min == 120
+    assert utc_fall_min == 45
     assert utc_fall_days == [7]
 
 
@@ -464,6 +474,7 @@ def test_charging_active_branch_and_precedence():
     p_quick_chg = _resolve_base(
         mode="fixed",
         quick_enabled=True,
+        quick_minutes=7 * 60 + 30,
         charge_state=1,
         soc_pct=60.0,
     )
@@ -474,6 +485,7 @@ def test_charging_active_branch_and_precedence():
     p_quick_resched = _resolve_base(
         mode="fixed",
         quick_enabled=True,
+        quick_minutes=7 * 60 + 30,
         charge_state=1,
         soc_pct=60.0,
         allow_reschedule_while_charging=True,
@@ -637,9 +649,9 @@ async def test_charging_active_sensors_sync_apply_and_switch(
         assert wire["switchStatus"] == 1
         assert wire["cycleData"] == [5]
         # 60% -> 40% missing of 18.4 kWh = 7.36 kWh / (2.3*0.9) * 60 + 25 = 238.3m -> 240m
-        # 08:00 CET - 240m = 04:00 CET = 03:00 UTC (180m)
+        # 08:00 CET - 10m clima = 07:50 - 240m = 03:50 -> floor 03:45 CET = 02:45 UTC (165m)
         assert wire["timeConsuming"] == 240
-        assert wire["startTime"] == 180
+        assert wire["startTime"] == 165
         assert coord._last_desired_charge_plan.reason == "charging_active"
 
         # 6. LepasScheduledChargeSwitch._plan(1) also passes allow_reschedule_while_charging=True
@@ -647,7 +659,7 @@ async def test_charging_active_sensors_sync_apply_and_switch(
         sw.hass = hass
         sw_wire = sw._plan(1)
         assert sw_wire["timeConsuming"] == 240
-        assert sw_wire["startTime"] == 180
+        assert sw_wire["startTime"] == 165
         assert sw_wire["cycleData"] == [5]
         assert coord._last_desired_charge_plan.reason == "charging_active"
 

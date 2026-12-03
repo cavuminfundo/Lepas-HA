@@ -402,7 +402,9 @@ async def test_bidirectional_sync_select_and_legacy_switch(
         assert coord.charge_window_mode == "fixed"
         assert hass.states.get("select.lepas_charge_window_mode").state == "fixed"
 
-        # Select smart_departure -> legacy switch becomes on
+        # Select smart_departure -> legacy switch becomes on, without surprise cloud send
+        notify_calls.clear()
+        sent.clear()
         await hass.services.async_call(
             "select",
             "select_option",
@@ -412,18 +414,25 @@ async def test_bidirectional_sync_select_and_legacy_switch(
             },
             blocking=True,
         )
+        await hass.async_block_till_done(wait_background_tasks=True)
         assert coord.sync_charge_to_departure is True
         assert hass.states.get("switch.lepas_sync_charge_to_departure").state == "on"
+        assert notify_calls[-1]["sync_charge"] is False
+        assert sent == []
 
-        # Select off -> legacy switch becomes off
+        # Select off -> legacy switch becomes off, without surprise cloud send
+        notify_calls.clear()
         await hass.services.async_call(
             "select",
             "select_option",
             {"entity_id": "select.lepas_charge_window_mode", "option": "off"},
             blocking=True,
         )
+        await hass.async_block_till_done(wait_background_tasks=True)
         assert coord.sync_charge_to_departure is False
         assert hass.states.get("switch.lepas_sync_charge_to_departure").state == "off"
+        assert notify_calls[-1]["sync_charge"] is False
+        assert sent == []
 
         # Invalid mode rejected
         with pytest.raises((ServiceValidationError, ValueError)):
@@ -559,7 +568,7 @@ async def test_home_charge_power_number_decimal_snapping_and_clamp(
         assert coord.charge_duration_hours == 5
         assert type(coord.charge_duration_hours) is int
 
-        # User update in smart_departure triggers sync_charge=True and sends ricarica_prog_on
+        # User updates in smart_departure pass sync_charge=False (no surprise cloud sync)
         coord.set_charge_window_mode("smart_departure", sync_charge=False)
         coord.departure_weekly[2] = (True, 7 * 60)
         coord.home_charge_power_auto = False
@@ -575,8 +584,20 @@ async def test_home_charge_power_number_decimal_snapping_and_clamp(
         await hass.async_block_till_done(wait_background_tasks=True)
         assert coord.home_charge_power == 3.7
         assert type(coord.home_charge_power) is float
-        assert notify_calls[-1]["sync_charge"] is True
-        assert any(cmd == "ricarica_prog_on" for cmd, _ in sent)
+        assert notify_calls[-1]["sync_charge"] is False
+        assert sent == []
+
+        notify_calls.clear()
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": "number.lepas_charge_duration", "value": 7},
+            blocking=True,
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert coord.charge_duration_hours == 7
+        assert notify_calls[-1]["sync_charge"] is False
+        assert sent == []
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
@@ -767,8 +788,15 @@ async def test_window_sensor_attributes_and_next_departure_parity(
         assert attrs["fallback_used"] is False
         assert attrs["away_bypass_active"] is False
         assert attrs["quick_override_active"] is False
-        assert attrs["start_time"] == "05:15"
-        assert attrs["end_time"] == "07:00"
+        assert attrs["start_time"] == "05:00"
+        assert attrs["end_time"] == "06:45"
+        assert attrs["smart_preview_action"] == "enable"
+        assert attrs["smart_preview_reason"] == "smart_home"
+        assert attrs["smart_preview_start_time"] == "05:00"
+        assert attrs["smart_preview_end_time"] == "06:45"
+        assert attrs["smart_preview_duration_min"] == 105
+        assert attrs["smart_preview_target_time"] == "06:45"
+        assert attrs["smart_preview_next_day"] is False
         assert nd.attributes["planned_charge_start"] == attrs["start_time"]
 
         # Away bypass -> effective_action="disable", away_bypass_active=True, planned_charge_start=None
@@ -781,12 +809,20 @@ async def test_window_sensor_attributes_and_next_departure_parity(
         assert win_away.attributes["effective_action"] == "disable"
         assert win_away.attributes["plan_reason"] == "away_bypass"
         assert win_away.attributes["away_bypass_active"] is True
+        assert win_away.attributes["smart_preview_action"] == "disable"
+        assert win_away.attributes["smart_preview_reason"] == "away_bypass"
+        assert win_away.attributes["smart_preview_start_time"] is None
+        assert win_away.attributes["smart_preview_end_time"] is None
+        assert win_away.attributes["smart_preview_duration_min"] is None
+        assert win_away.attributes["smart_preview_target_time"] is None
+        assert win_away.attributes["smart_preview_next_day"] is None
         assert nd_away.attributes["planned_charge_start"] is None
 
         # Fixed mode at home with quick departure override -> quick_override_active=True and 1:1 parity
         coord.position = {"lat": HOME_LAT, "lon": HOME_LON}
         coord._update({"position": {"lat": HOME_LAT, "lon": HOME_LON}})
         coord.set_charge_window_mode("fixed", sync_charge=False)
+        coord.departure_weekly[2] = (False, 7 * 60)
         coord.quick_departure_minutes = 8 * 60
         coord.quick_departure_enabled = True
         coord.notify_schedule_changed(sync_charge=False)
@@ -798,9 +834,16 @@ async def test_window_sensor_attributes_and_next_departure_parity(
         assert win_q.attributes["effective_action"] == "enable"
         assert win_q.attributes["plan_reason"] == "quick_override"
         assert win_q.attributes["quick_override_active"] is True
-        # 08:00 - 105m = 06:15
-        assert win_q.attributes["start_time"] == "06:15"
-        assert nd_q.attributes["planned_charge_start"] == "06:15"
+        # 08:00 - 15m preclimate = 07:45 - 105m = 06:00
+        assert win_q.attributes["start_time"] == "06:00"
+        assert win_q.attributes["smart_preview_action"] == "enable"
+        assert win_q.attributes["smart_preview_reason"] == "quick_override"
+        assert win_q.attributes["smart_preview_start_time"] == "06:00"
+        assert win_q.attributes["smart_preview_end_time"] == "07:45"
+        assert win_q.attributes["smart_preview_duration_min"] == 105
+        assert win_q.attributes["smart_preview_target_time"] == "07:45"
+        assert win_q.attributes["smart_preview_next_day"] is False
+        assert nd_q.attributes["planned_charge_start"] == "06:00"
 
         # Legacy stub coordinator fallback without evaluate_charge_plan/home_power_profile
         class _LegacyStubCoord:
@@ -829,6 +872,13 @@ async def test_window_sensor_attributes_and_next_departure_parity(
         s_win_attrs = s_win.extra_state_attributes
         assert s_win_attrs["start_time"] == "23:00"
         assert s_win_attrs["window_mode"] == "off"
+        assert s_win_attrs["smart_preview_action"] is None
+        assert s_win_attrs["smart_preview_reason"] is None
+        assert s_win_attrs["smart_preview_start_time"] is None
+        assert s_win_attrs["smart_preview_end_time"] is None
+        assert s_win_attrs["smart_preview_duration_min"] is None
+        assert s_win_attrs["smart_preview_target_time"] is None
+        assert s_win_attrs["smart_preview_next_day"] is None
         assert s_nd.extra_state_attributes["planned_charge_start"] == "02:00"
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
@@ -945,16 +995,46 @@ async def test_window_sensor_synced_with_car_plan_modes(
         coord.home_charge_power_auto = False
         coord.position = {"lat": HOME_LAT, "lon": HOME_LON}
 
-        # 1. mode_off -> None even when chargeAppointPlans matches manual fallback
+        # 1. mode_off -> evaluates switchStatus (1 -> False, 0 -> True, absent -> None)
         coord.set_charge_window_mode("off", sync_charge=False)
+        for raw_plan, expected in (
+            (
+                [
+                    {
+                        "switchStatus": "1",
+                        "startTime": "1320",
+                        "timeConsuming": "360",
+                        "cycleData": [1, 2, 3, 4, 5, 6, 7],
+                    }
+                ],
+                False,
+            ),
+            ([{"switchStatus": "0"}], True),
+            ([{"startTime": "1320", "timeConsuming": "360"}], None),
+        ):
+            coord._update(
+                {
+                    "position": {"lat": HOME_LAT, "lon": HOME_LON},
+                    "realtime": {
+                        "dumpEnergy": "80",
+                        "chargeGunState": "1",
+                        "chargeState": "0",
+                    },
+                    "fields": {
+                        "chargeGunState": "1",
+                        "chargeAppointPlans": raw_plan,
+                    },
+                }
+            )
+            await hass.async_block_till_done()
+            win_off = hass.states.get("sensor.lepas_scheduled_charging_window")
+            assert win_off.attributes["effective_action"] == "noop"
+            assert win_off.attributes["plan_reason"] == "mode_off"
+            assert win_off.attributes["synced_with_car"] is expected
+
+        # 2. fixed_home: switchStatus="1" + matching fields -> True; switchStatus="0" -> False
         coord._update(
             {
-                "position": {"lat": HOME_LAT, "lon": HOME_LON},
-                "realtime": {
-                    "dumpEnergy": "80",
-                    "chargeGunState": "1",
-                    "chargeState": "0",
-                },
                 "fields": {
                     "chargeGunState": "1",
                     "chargeAppointPlans": [
@@ -965,16 +1045,9 @@ async def test_window_sensor_synced_with_car_plan_modes(
                             "cycleData": [1, 2, 3, 4, 5, 6, 7],
                         }
                     ],
-                },
+                }
             }
         )
-        await hass.async_block_till_done()
-        win_off = hass.states.get("sensor.lepas_scheduled_charging_window")
-        assert win_off.attributes["effective_action"] == "noop"
-        assert win_off.attributes["plan_reason"] == "mode_off"
-        assert win_off.attributes["synced_with_car"] is None
-
-        # 2. fixed_home: switchStatus="1" + matching fields -> True; switchStatus="0" -> False
         coord.set_charge_window_mode("fixed", sync_charge=False)
         await hass.async_block_till_done()
         win_fixed_ok = hass.states.get("sensor.lepas_scheduled_charging_window")
@@ -1017,7 +1090,7 @@ async def test_window_sensor_synced_with_car_plan_modes(
             is False
         )
 
-        # 3. smart_home (80% SoC @ 2.3kW => 135m => 04:45 CET = 225 UTC):
+        # 3. smart_home (80% SoC @ 2.3kW => 135m => 07:00 - 15m preclimate = 06:45 - 135m = 04:30 CET = 210 UTC):
         # switchStatus="0" (without startTime) -> False; switchStatus="1" coherent -> True
         coord.set_charge_window_mode("smart_departure", sync_charge=False)
         coord._update(
@@ -1040,7 +1113,7 @@ async def test_window_sensor_synced_with_car_plan_modes(
                     "chargeAppointPlans": [
                         {
                             "switchStatus": "1",
-                            "startTime": "225",
+                            "startTime": "210",
                             "timeConsuming": "135",
                             "cycleData": [2],
                         }
@@ -1157,3 +1230,176 @@ async def test_window_sensor_synced_with_car_plan_modes(
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
+
+
+async def test_window_sensor_smart_preview_edge_cases_and_noop_non_off(
+    hass: HomeAssistant, monkeypatch
+) -> None:
+    """smart_preview_* handles non-enable plans, next_day crossing, and minimal mocks without compute_charge_window(None)."""
+    from custom_components.lepas import sensor as sensor_mod
+    from custom_components.lepas.scheduler import DesiredChargePlan
+
+    orig_window = sensor_mod.compute_charge_window
+
+    def guarded_window(start_minutes, duration_hours, days=None):
+        assert start_minutes is not None
+        assert duration_hours is not None
+        return orig_window(start_minutes, duration_hours, days)
+
+    monkeypatch.setattr(sensor_mod, "compute_charge_window", guarded_window)
+
+    # 1. Minimal mock with non-enable plan and 0-arg preview_smart_charge_plan signature
+    class _DisablePreviewCoord:
+        vin = "PREVIEWMOCK00001"
+        vehicle_name = "Lepas"
+        vehicle_brand = "Lepas"
+        vehicle_model = "L8"
+        charge_start_minutes = 23 * 60
+        charge_duration_hours = 6
+        charge_days = [1, 2, 3, 4, 5, 6, 7]
+        charge_window_mode = "off"
+        data = {
+            "fields": {
+                "chargeAppointPlans": [
+                    {"switchStatus": "1", "startTime": "1320", "timeConsuming": "360", "cycleData": [1]}
+                ]
+            }
+        }
+
+        def evaluate_charge_plan(self, _now=None):
+            return DesiredChargePlan(
+                action="noop",
+                reason="charging_active",
+                start_minutes=None,
+                duration_minutes=None,
+                days=None,
+                ref_date=None,
+                target_key="weekly:1",
+                estimated_duration_min=None,
+                soc_used=60.0,
+                charge_kind="ac",
+                effective_power_kw=2.3,
+                power_source="manual",
+                fallback_used=False,
+                away_bypass_active=False,
+                quick_override_active=False,
+                target_time="06:45",
+            )
+
+        def preview_smart_charge_plan(self):
+            return DesiredChargePlan(
+                action="disable",
+                reason="late_plug_in",
+                start_minutes=None,
+                duration_minutes=None,
+                days=None,
+                ref_date=None,
+                target_key="immediate",
+                estimated_duration_min=135,
+                soc_used=80.0,
+                charge_kind="ac",
+                effective_power_kw=2.3,
+                power_source="manual",
+                fallback_used=False,
+                away_bypass_active=False,
+                quick_override_active=False,
+                target_time="06:45",
+            )
+
+    s_dis = LepasScheduledChargingWindowSensor(_DisablePreviewCoord())
+    dis_attrs = s_dis.extra_state_attributes
+    assert dis_attrs["synced_with_car"] is None  # AB-LEP-020: non-off noop preserves None
+    assert dis_attrs["smart_preview_action"] == "disable"
+    assert dis_attrs["smart_preview_reason"] == "late_plug_in"
+    assert dis_attrs["smart_preview_start_time"] is None
+    assert dis_attrs["smart_preview_end_time"] is None
+    assert dis_attrs["smart_preview_duration_min"] is None
+    assert dis_attrs["smart_preview_target_time"] == "06:45"
+    assert dis_attrs["smart_preview_next_day"] is None
+
+    # 2. Unknown location noop also keeps synced_with_car is None, and next_day=True works
+    class _NextDayPreviewCoord(_DisablePreviewCoord):
+        def evaluate_charge_plan(self, _now=None):
+            return DesiredChargePlan(
+                action="noop",
+                reason="unknown_location",
+                start_minutes=None,
+                duration_minutes=None,
+                days=None,
+                ref_date=None,
+                target_key="manual",
+                estimated_duration_min=None,
+                soc_used=80.0,
+                charge_kind="ac",
+                effective_power_kw=2.3,
+                power_source="manual",
+                fallback_used=False,
+                away_bypass_active=False,
+                quick_override_active=False,
+            )
+
+        def preview_smart_charge_plan(self, _now=None):
+            return DesiredChargePlan(
+                action="enable",
+                reason="smart_home",
+                start_minutes=23 * 60 + 30,
+                duration_minutes=135,
+                days=(1,),
+                ref_date=None,
+                target_key="weekly:2",
+                estimated_duration_min=135,
+                soc_used=80.0,
+                charge_kind="ac",
+                effective_power_kw=2.3,
+                power_source="manual",
+                fallback_used=False,
+                away_bypass_active=False,
+                quick_override_active=False,
+                target_time="01:45",
+            )
+
+    s_nd = LepasScheduledChargingWindowSensor(_NextDayPreviewCoord())
+    nd_attrs = s_nd.extra_state_attributes
+    assert nd_attrs["synced_with_car"] is None
+    assert nd_attrs["smart_preview_action"] == "enable"
+    assert nd_attrs["smart_preview_start_time"] == "23:30"
+    assert nd_attrs["smart_preview_end_time"] == "01:45"
+    assert nd_attrs["smart_preview_duration_min"] == 135
+    assert nd_attrs["smart_preview_target_time"] == "01:45"
+    assert nd_attrs["smart_preview_next_day"] is True
+
+    # 3. Direct unit check on select.py and number.py sync_charge=False calls
+    coord_direct, sent_direct = _make_direct_coord(hass, monkeypatch, "direct_no_sync")
+    try:
+        notify_kwargs: list[dict[str, bool]] = []
+        orig_notify = coord_direct.notify_schedule_changed
+
+        def record_notify(**kwargs):
+            notify_kwargs.append(kwargs)
+            return orig_notify(**kwargs)
+
+        monkeypatch.setattr(coord_direct, "notify_schedule_changed", record_notify)
+
+        sel = LepasChargeWindowModeSelect(coord_direct)
+        _mount_direct(sel, hass, monkeypatch)
+        await sel.async_select_option("smart_departure")
+        assert notify_kwargs[-1]["sync_charge"] is False
+
+        num_dur = LepasConfigNumber(
+            coord_direct, "Lepas Ricarica · durata", "ricarica_durata_ore", "charge_duration_hours",
+            1, 12, 1, 6, "h", "mdi:battery-clock",
+        )
+        _mount_direct(num_dur, hass, monkeypatch)
+        await num_dur.async_set_native_value(8)
+        assert notify_kwargs[-1]["sync_charge"] is False
+
+        num_pwr = LepasConfigNumber(
+            coord_direct, "Lepas Home charge power", "home_charge_power", "home_charge_power",
+            1.4, 40.0, 0.1, 2.3, UnitOfPower.KILO_WATT, "mdi:flash-auto",
+        )
+        _mount_direct(num_pwr, hass, monkeypatch)
+        await num_pwr.async_set_native_value(3.7)
+        assert notify_kwargs[-1]["sync_charge"] is False
+        assert sent_direct == []
+    finally:
+        coord_direct.async_stop()

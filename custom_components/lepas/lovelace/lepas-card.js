@@ -11,7 +11,7 @@
  *   - No top-level ES module import/export (passes CJS syntax checks and HA module loading)
  */
 (function () {
-  var CARD_VERSION = "1.36.3";
+  var CARD_VERSION = "1.37.0";
   var _socGradSeq = 0;
   var VALID_COLORS = ["grey", "teal", "violet", "black", "white"];
   var VALID_LAYOUTS = ["auto", "compact", "cockpit"];
@@ -96,13 +96,13 @@
   };
 
   var HERO_IMAGES = {
-    grey: "/lepas_card/lepas-hero-grey.png?v=1.36.3",
-    teal: "/lepas_card/lepas-hero-teal.png?v=1.36.3",
-    violet: "/lepas_card/lepas-hero-violet.png?v=1.36.3",
-    black: "/lepas_card/lepas-hero-black.png?v=1.36.3",
-    white: "/lepas_card/lepas-hero-white.png?v=1.36.3",
+    grey: "/lepas_card/lepas-hero-grey.png?v=1.37.0",
+    teal: "/lepas_card/lepas-hero-teal.png?v=1.37.0",
+    violet: "/lepas_card/lepas-hero-violet.png?v=1.37.0",
+    black: "/lepas_card/lepas-hero-black.png?v=1.37.0",
+    white: "/lepas_card/lepas-hero-white.png?v=1.37.0",
   };
-  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.36.3";
+  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.37.0";
 
   var CONFIRM_ACTIONS = Object.freeze({
     wake_car: true,
@@ -256,9 +256,28 @@
       chargeDuration: "Durata",
       chargeDays: "Giorni",
       applySchedule: "Applica piano",
+      disableSchedule: "Disattiva programmazione",
+      draftToApply: "Da applicare",
       synced: "Sincronizzato",
       pendingSync: "Da sincronizzare",
       chargingActiveBadge: "In ricarica",
+      carStatusPrefix: "Auto",
+      carStatusCharging: "In ricarica",
+      carStatusEndEst: "fine",
+      carTimerLabel: "Timer auto",
+      carStatusComplete: "Carica completa",
+      carStatusTimerWaiting: "In attesa timer",
+      carStatusTimerOff: "Timer spento",
+      carCablePlugged: "Cavo collegato",
+      carCableUnplugged: "Cavo scollegato",
+      smartEstStart: "Avvio stimato",
+      smartEstEndWord: "fine",
+      schedOffInfo: "La programmazione sarà disattivata in Home Assistant e sul timer a bordo auto.",
+      schedOffCableWarn: "Cavo collegato: disattivando il timer, la ricarica partirà immediatamente.",
+      confirmDisableOffBody: "La programmazione sarà disattivata in Home Assistant e sul timer a bordo auto. Continuare?",
+      confirmDisableOffPluggedBody: "Cavo collegato: disattivando il timer in Home Assistant e sull'auto, la ricarica partirà immediatamente. Continuare?",
+      confirmApplyChargingPauseBody: "L'auto è attualmente in ricarica: applicando il piano ({win}) la ricarica verrà messa in pausa fino all'orario previsto. Continuare?",
+      confirmApplyWindowBody: "Il piano ({win}) verrà inviato all'auto. Continuare?",
       btnSending: "Invio in corso…",
       btnSent: "Inviato…",
       daysFallback2131: "Ripiego tutti i giorni (permesso 2131)",
@@ -495,9 +514,28 @@
       chargeDuration: "Duration",
       chargeDays: "Days",
       applySchedule: "Apply schedule",
+      disableSchedule: "Disable schedule",
+      draftToApply: "To apply",
       synced: "Synced",
       pendingSync: "Pending sync",
       chargingActiveBadge: "Charging",
+      carStatusPrefix: "Car",
+      carStatusCharging: "Charging",
+      carStatusEndEst: "ends",
+      carTimerLabel: "Car timer",
+      carStatusComplete: "Charge complete",
+      carStatusTimerWaiting: "Timer waiting",
+      carStatusTimerOff: "Timer off",
+      carCablePlugged: "Cable plugged",
+      carCableUnplugged: "Cable unplugged",
+      smartEstStart: "Estimated start",
+      smartEstEndWord: "ends",
+      schedOffInfo: "Scheduled charging will be disabled in Home Assistant and on the car's onboard timer.",
+      schedOffCableWarn: "Cable plugged in: disabling the timer will start charging immediately.",
+      confirmDisableOffBody: "Scheduled charging will be disabled in Home Assistant and on the car's onboard timer. Continue?",
+      confirmDisableOffPluggedBody: "Cable plugged in: disabling the timer in Home Assistant and on the car will start charging immediately. Continue?",
+      confirmApplyChargingPauseBody: "The car is currently charging: applying the schedule ({win}) will pause charging until the scheduled time. Continue?",
+      confirmApplyWindowBody: "The schedule ({win}) will be sent to the car. Continue?",
       btnSending: "Sending…",
       btnSent: "Sent…",
       daysFallback2131: "All-days fallback (permission 2131)",
@@ -734,9 +772,28 @@
       chargeDuration: "Duur",
       chargeDays: "Dagen",
       applySchedule: "Schema toepassen",
+      disableSchedule: "Schema uitschakelen",
+      draftToApply: "Toepassen",
       synced: "Gesynchroniseerd",
       pendingSync: "Wacht op sync",
       chargingActiveBadge: "Opladen",
+      carStatusPrefix: "Auto",
+      carStatusCharging: "Opladen",
+      carStatusEndEst: "einde",
+      carTimerLabel: "Auto-timer",
+      carStatusComplete: "Laden voltooid",
+      carStatusTimerWaiting: "Wacht op timer",
+      carStatusTimerOff: "Timer uit",
+      carCablePlugged: "Kabel aangesloten",
+      carCableUnplugged: "Kabel losgekoppeld",
+      smartEstStart: "Geschatte start",
+      smartEstEndWord: "einde",
+      schedOffInfo: "Gepland laden wordt uitgeschakeld in Home Assistant en op de timer in de auto.",
+      schedOffCableWarn: "Kabel aangesloten: door de timer uit te schakelen begint het laden direct.",
+      confirmDisableOffBody: "Gepland laden wordt uitgeschakeld in Home Assistant en op de timer in de auto. Doorgaan?",
+      confirmDisableOffPluggedBody: "Kabel aangesloten: door de timer in Home Assistant en in de auto uit te schakelen begint het laden direct. Doorgaan?",
+      confirmApplyChargingPauseBody: "De auto wordt momenteel opgeladen: door het schema ({win}) toe te passen wordt het laden gepauzeerd tot het geplande tijdstip. Doorgaan?",
+      confirmApplyWindowBody: "Het schema ({win}) wordt naar het voertuig gestuurd. Doorgaan?",
       btnSending: "Verzenden…",
       btnSent: "Verzonden…",
       daysFallback2131: "Alle dagen (permissie 2131)",
@@ -1043,97 +1100,128 @@
     return [{ left: sPct.toFixed(2), width: Math.max(2, ePct - sPct).toFixed(2) }];
   }
 
+  function clampChargeHours(val) {
+    var n = Number(val);
+    if (!Number.isFinite(n)) return 6;
+    return Math.max(1, Math.min(12, Math.round(n)));
+  }
+
+  function cloneChargeDraft(d) {
+    var src = d || {};
+    var days = normalizeDaysList(src.days) || [1, 2, 3, 4, 5, 6, 7];
+    return {
+      mode: typeof src.mode === "string" ? src.mode : "off",
+      startTime: typeof src.startTime === "string" && src.startTime ? src.startTime : "23:00",
+      durationHours: clampChargeHours(src.durationHours != null ? src.durationHours : 6),
+      days: days.slice(),
+    };
+  }
+
+  function areChargeDraftsEqual(a, b) {
+    if (!a || !b) return false;
+    if (a.mode !== b.mode || a.startTime !== b.startTime) return false;
+    if (clampChargeHours(a.durationHours) !== clampChargeHours(b.durationHours)) return false;
+    var da = normalizeDaysList(a.days) || [];
+    var db = normalizeDaysList(b.days) || [];
+    return da.join(",") === db.join(",");
+  }
+
   function resolveChargeTimelineState(opts) {
     var o = opts || {};
     var schedWinAlive = Boolean(o.schedWinAlive);
     var swAttrs = o.swAttrs || {};
     var swState = o.swState != null ? String(o.swState) : "";
     var winMode = o.winMode ? String(o.winMode) : "";
-    var isCharging = Boolean(o.isCharging);
-    var remMinutes = (typeof o.remMinutes === "number" && Number.isFinite(o.remMinutes) && o.remMinutes > 0 && o.remMinutes <= 1440)
-      ? Math.round(o.remMinutes)
-      : null;
     var t = o.t || {};
-    var now = (o.nowDate instanceof Date && !isNaN(o.nowDate.getTime())) ? o.nowDate : new Date();
-    var nowMin = now.getHours() * 60 + now.getMinutes();
 
     var effectiveAction = (schedWinAlive && typeof swAttrs.effective_action === "string") ? swAttrs.effective_action : "";
     var planReason = (schedWinAlive && typeof swAttrs.plan_reason === "string") ? swAttrs.plan_reason : "";
     var backendWinMode = (schedWinAlive && typeof swAttrs.window_mode === "string") ? swAttrs.window_mode : "";
-    var isLegacy = !winMode && !effectiveAction && !backendWinMode;
-
-    var estAttr = (schedWinAlive && typeof swAttrs.estimated_duration_min === "number" && Number.isFinite(swAttrs.estimated_duration_min) && swAttrs.estimated_duration_min > 0 && swAttrs.estimated_duration_min <= 1440)
-      ? Math.round(swAttrs.estimated_duration_min)
-      : null;
-    var liveDurMin = isCharging ? (remMinutes !== null ? remMinutes : estAttr) : null;
-
-    function makeLive() {
-      var endTotal = nowMin + liveDurMin;
-      var endMin = endTotal % 1440;
-      var crossesMidnight = endTotal >= 1440;
-      return {
-        visible: true,
-        kind: "live",
-        segs: computeTimelineSegments(nowMin, endMin, crossesMidnight),
-        label: minutesToHhmm(nowMin) + " → ~" + minutesToHhmm(endMin),
-        segKey: "live|" + nowMin + "|" + endMin + "|" + (crossesMidnight ? "1" : "0"),
-      };
-    }
+    var rawSmartAction = (schedWinAlive && typeof swAttrs.smart_preview_action === "string") ? swAttrs.smart_preview_action : "";
+    var isLegacy = !winMode && !effectiveAction && !backendWinMode && !rawSmartAction;
 
     function makeEmpty(label) {
-      return { visible: true, kind: "empty", segs: [], label: label, segKey: "empty" };
+      return { visible: true, kind: "empty", segs: [], label: label, segKey: "empty|" + String(label || "") };
     }
 
-    function makeScheduled(appendLiveEst) {
-      var sMin = hhmmToMinutes(swAttrs.start_time || "23:00");
-      var eMin = hhmmToMinutes(swAttrs.end_time || "05:00");
-      var nd = Boolean(swAttrs.next_day);
+    function makeWindowBar(startStr, endStr, nextDayFlag) {
+      var sMin = hhmmToMinutes(startStr || "23:00");
+      var eMin = hhmmToMinutes(endStr || "05:00");
+      if (sMin === null || eMin === null) return makeEmpty(t.timelineNoWindow || "—");
+      var nd = typeof nextDayFlag === "boolean" ? nextDayFlag : (eMin <= sMin);
       var segs = computeTimelineSegments(sMin, eMin, nd);
-      var label = (swAttrs.start_time && swAttrs.end_time)
-        ? (swAttrs.start_time + " → " + swAttrs.end_time)
-        : swState;
-      if (appendLiveEst && isCharging && remMinutes !== null) {
-        label = label + " · " + (t.timelineEstEnd || "Est.") + " ~" + minutesToHhmm(nowMin + remMinutes);
-      }
+      var sFmt = minutesToHhmm(sMin);
+      var eFmt = minutesToHhmm(eMin);
       return {
         visible: true,
         kind: "scheduled",
         segs: segs,
-        label: label,
-        segKey: "sched|" + (swAttrs.start_time || "") + "|" + (swAttrs.end_time || "") + "|" + (nd ? "1" : "0"),
+        label: sFmt + " → " + eFmt,
+        segKey: "sched|" + sFmt + "|" + eFmt + "|" + (nd ? "1" : "0"),
       };
     }
 
     if (winMode === "off" || (!winMode && planReason === "mode_off")) {
       return { visible: false, kind: "hidden", segs: [], label: "", segKey: "hidden" };
     }
+    if (winMode === "fixed") {
+      if (typeof o.draftStartTime === "string" && hhmmToMinutes(o.draftStartTime) !== null) {
+        var dStartMin = hhmmToMinutes(o.draftStartTime);
+        var dHours = clampChargeHours(o.draftDurationHours != null ? o.draftDurationHours : 6);
+        var dTotal = dStartMin + dHours * 60;
+        return makeWindowBar(minutesToHhmm(dStartMin), minutesToHhmm(dTotal % 1440), dTotal >= 1440);
+      }
+      if (!schedWinAlive) return makeEmpty("—");
+      return makeWindowBar(swAttrs.start_time, swAttrs.end_time, Boolean(swAttrs.next_day));
+    }
     if (!schedWinAlive) {
       return makeEmpty("—");
     }
     if (isLegacy) {
-      return makeScheduled(false);
+      return makeWindowBar(swAttrs.start_time, swAttrs.end_time, Boolean(swAttrs.next_day));
     }
-    if (winMode && backendWinMode && winMode !== backendWinMode) {
-      if (winMode === "fixed") return makeScheduled(true);
-      if (winMode === "smart_departure") return makeEmpty("—");
+    if (winMode === "smart_departure") {
+      var smartAction = rawSmartAction || (backendWinMode === "smart_departure" ? effectiveAction : "");
+      var smartReason = (typeof swAttrs.smart_preview_reason === "string" && swAttrs.smart_preview_reason)
+        ? swAttrs.smart_preview_reason
+        : planReason;
+      if (!smartAction) return makeEmpty("—");
+      if (smartAction === "enable") {
+        var spStart = (typeof swAttrs.smart_preview_start_time === "string" && swAttrs.smart_preview_start_time)
+          ? swAttrs.smart_preview_start_time
+          : (backendWinMode === "smart_departure" ? swAttrs.start_time : "");
+        var spEnd = (typeof swAttrs.smart_preview_end_time === "string" && swAttrs.smart_preview_end_time)
+          ? swAttrs.smart_preview_end_time
+          : (backendWinMode === "smart_departure" ? swAttrs.end_time : "");
+        var spNextDay = typeof swAttrs.smart_preview_next_day === "boolean"
+          ? swAttrs.smart_preview_next_day
+          : (backendWinMode === "smart_departure" && typeof swAttrs.next_day === "boolean" ? swAttrs.next_day : undefined);
+        if (hhmmToMinutes(spStart) !== null && hhmmToMinutes(spEnd) !== null) {
+          return makeWindowBar(spStart, spEnd, spNextDay);
+        }
+        return makeEmpty(t.timelineNoWindow || "—");
+      }
+      if (smartReason === "away_bypass" || swAttrs.away_bypass_active === true) {
+        return makeEmpty(t.smartAwayBypass || "—");
+      }
+      if (smartReason === "already_charged") return makeEmpty(t.smartAlreadyCharged || "—");
+      if (smartReason === "unknown_location") return makeEmpty(t.smartUnknownLocation || "—");
+      if (smartReason === "charging_active") return makeEmpty(t.smartChargingActive || "—");
+      if (smartReason === "late_plug_in" || smartReason === "no_departure_24h" || smartAction === "disable") {
+        return makeEmpty(t.timelineImmediateIdle || "—");
+      }
+      return makeEmpty(t.timelineNoWindow || "—");
     }
     if (effectiveAction === "disable" || swAttrs.away_bypass_active === true) {
-      if (liveDurMin !== null) return makeLive();
       if (planReason === "away_bypass" || swAttrs.away_bypass_active === true) {
         return makeEmpty(t.smartAwayBypass || "—");
       }
       return makeEmpty(t.timelineImmediateIdle || "—");
     }
-    if (winMode === "smart_departure" && effectiveAction !== "enable") {
-      if (planReason === "charging_active") {
-        if (liveDurMin !== null) return makeLive();
-        return makeEmpty(t.smartChargingActive || "—");
-      }
-      if (planReason === "already_charged") return makeEmpty(t.smartAlreadyCharged || "—");
-      if (planReason === "unknown_location") return makeEmpty(t.smartUnknownLocation || "—");
-      return makeEmpty(t.timelineNoWindow || "—");
+    if (effectiveAction === "enable" || (swAttrs.start_time && swAttrs.end_time)) {
+      return makeWindowBar(swAttrs.start_time, swAttrs.end_time, Boolean(swAttrs.next_day));
     }
-    return makeScheduled(true);
+    return makeEmpty(swState || t.timelineNoWindow || "—");
   }
 
   function formatTimestamp(raw, lang) {
@@ -2495,6 +2583,13 @@
       ".chg-stat-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 0.7rem; color: var(--lp-text-secondary); }",
       ".chg-stat-val { font-size: 0.88rem; font-weight: 700; color: var(--lp-text); }",
       ".manual-charge-box { display: flex; flex-direction: column; gap: 10px; }",
+      ".sched-car-status-bar { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--lp-elevated); border: 1px solid var(--lp-border); font-size: 0.78rem; color: var(--lp-text-secondary); }",
+      ".sched-car-status-bar.is-emerald { border-color: rgba(52, 211, 153, 0.4); color: var(--lp-emerald); background: rgba(52, 211, 153, 0.08); }",
+      ".sched-car-status-bar.is-glacier { border-color: rgba(96, 165, 250, 0.4); color: var(--lp-glacier); background: rgba(96, 165, 250, 0.08); }",
+      ".sched-car-status-main { font-weight: 600; line-height: 1.3; color: inherit; }",
+      ".sched-car-status-sub { font-size: 0.72rem; color: var(--lp-text-secondary); line-height: 1.25; }",
+      ".sched-off-box { display: flex; flex-direction: column; gap: 8px; }",
+      ".sched-off-info { padding: 9px 11px; border-radius: 10px; background: var(--lp-elevated); border: 1px solid var(--lp-border); font-size: 0.78rem; color: var(--lp-text-secondary); line-height: 1.35; }",
       ".departure-charge-box { background: var(--lp-elevated); border: 1px solid rgba(52, 211, 153, 0.34); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }",
       ".dep-charge-title { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 700; color: var(--lp-emerald); }",
       ".dep-charge-val { font-size: 0.84rem; color: var(--lp-text); font-weight: 600; }",
@@ -2877,14 +2972,16 @@
       this._lastDefaultTab = "overview";
       this._listenersBound = false;
       this._latestActions = Object.create(null);
-      this._optimisticChargeDays = null;
-      this._optimisticChargeWindowMode = null;
+      this._chargeDraft = null;
+      this._chargeDraftDirty = false;
+      this._chargeBaseline = null;
+      this._chargeEntities = null;
+      this._chargeStatusMeta = null;
       this._optimisticHomePowerAuto = null;
       this._currentChargeDays = [1, 2, 3, 4, 5, 6, 7];
       this._currentChargeDaysBaseSig = "";
       this._chargeDaysEntityId = null;
       this._syncChargeState = null;
-      this._chargeWindowModeState = null;
       this._homePowerAutoState = null;
       this._optimisticClimateExtras = null;
       this._optimisticQuickClimateExtras = null;
@@ -2924,6 +3021,7 @@
       });
       this._onClick = this._handleClick.bind(this);
       this._onChange = this._handleChange.bind(this);
+      this._onInput = this._handleInput.bind(this);
       this._onFocusOut = this._handleFocusOut.bind(this);
       this._onKeyDown = this._handleKeyDown.bind(this);
       this._onBarFocusOrHover = this._handleBarFocusOrHover.bind(this);
@@ -2991,9 +3089,12 @@
       this._clearOptimisticTimer();
       this._clearCooldownTimer();
       this._cooldowns = {};
-      this._optimisticChargeWindowMode = null;
+      this._chargeDraft = null;
+      this._chargeDraftDirty = false;
+      this._chargeBaseline = null;
+      this._chargeEntities = null;
+      this._chargeStatusMeta = null;
       this._optimisticHomePowerAuto = null;
-      this._optimisticChargeDays = null;
       this._optimisticClimateExtras = null;
       this._optimisticQuickClimateExtras = null;
       this._dialogCtrl.destroy();
@@ -3115,9 +3216,7 @@
       this._clearOptimisticTimer();
       if (this.isConnected === false) return;
       var keys = [
-        "_optimisticChargeWindowMode",
         "_optimisticHomePowerAuto",
-        "_optimisticChargeDays",
         "_optimisticClimateExtras",
         "_optimisticQuickClimateExtras",
       ];
@@ -3239,6 +3338,7 @@
       if (this._listenersBound || !this.shadowRoot) return;
       this.shadowRoot.addEventListener("click", this._onClick);
       this.shadowRoot.addEventListener("change", this._onChange);
+      this.shadowRoot.addEventListener("input", this._onInput);
       this.shadowRoot.addEventListener("focusout", this._onFocusOut);
       this.shadowRoot.addEventListener("keydown", this._onKeyDown);
       this.shadowRoot.addEventListener("beforeinput", this._onBlockTimeEdit);
@@ -3253,6 +3353,12 @@
       if (!target || !target.getAttribute) return;
       var entId = target.getAttribute("data-entity-input");
       if (!entId || !this._hass || this._pendingKeys.has("input:" + entId)) return;
+      if (this._chargeEntities && entId === this._chargeEntities.chgStartTimeId && this._chargeDraftDirty) {
+        if (this._chargeDraft && this._chargeDraft.startTime) {
+          target.value = this._chargeDraft.startTime;
+        }
+        return;
+      }
       var st = this._hass.states && this._hass.states[entId];
       if (st && !this._dead(st)) {
         target.value = entId.indexOf("time.") === 0 ? String(st.state || "").slice(0, 5) : String(st.state || "");
@@ -3555,9 +3661,13 @@
       var chgDayEl = target.closest("[data-charge-day]");
       if (chgDayEl) {
         ev.stopPropagation();
+        if (this._pendingKeys.has("apply_charging_schedule")) return;
         var dayNum = parseInt(chgDayEl.getAttribute("data-charge-day"), 10);
-        var nextDays = computeToggleDays(this._currentChargeDays || [1, 2, 3, 4, 5, 6, 7], dayNum);
-        this._handleChargeDaysSelect(nextDays);
+        var curDraftDays = (this._chargeDraft && this._chargeDraft.days)
+          ? this._chargeDraft.days
+          : (this._currentChargeDays || [1, 2, 3, 4, 5, 6, 7]);
+        var nextDays = computeToggleDays(curDraftDays, dayNum);
+        this._updateChargeDraft({ days: nextDays });
         return;
       }
 
@@ -3579,23 +3689,10 @@
       var chgWinModeEl = target.closest("[data-charge-window-mode]");
       if (chgWinModeEl) {
         ev.stopPropagation();
-        if (chgWinModeEl.disabled || this._pendingKeys.has("charge_window_mode")) return;
+        if (chgWinModeEl.disabled || this._pendingKeys.has("apply_charging_schedule")) return;
         var nextWinMode = chgWinModeEl.getAttribute("data-charge-window-mode");
-        var cwm = this._chargeWindowModeState;
-        if (cwm && cwm.id && nextWinMode && nextWinMode !== cwm.state) {
-          if (!this._hass || typeof this._hass.callService !== "function") return;
-          this._optimisticChargeWindowMode = { value: nextWinMode, baseState: cwm.baseState, ts: Date.now() };
-          this._armOptimisticTimer();
-          this._callService(
-            "select",
-            "select_option",
-            { entity_id: cwm.id, option: nextWinMode },
-            "charge_window_mode",
-            function () {
-              self._optimisticChargeWindowMode = null;
-              self._armOptimisticTimer();
-            }
-          );
+        if (nextWinMode) {
+          this._updateChargeDraft({ mode: nextWinMode });
         }
         return;
       }
@@ -3641,7 +3738,17 @@
         if (actionEl.disabled || (actionEl.hasAttribute && actionEl.hasAttribute("disabled")) || target.closest("button[disabled]")) {
           return;
         }
-        this._triggerAction(actionEl.getAttribute("data-action-id"), actionEl);
+        var actId = actionEl.getAttribute("data-action-id");
+        if (actId === "charge_dur_down" || actId === "charge_dur_up") {
+          if (this._pendingKeys.has("apply_charging_schedule")) return;
+          var curDurH = (this._chargeDraft && typeof this._chargeDraft.durationHours === "number")
+            ? this._chargeDraft.durationHours
+            : ((this._chargeBaseline && typeof this._chargeBaseline.durationHours === "number") ? this._chargeBaseline.durationHours : 6);
+          var delta = actId === "charge_dur_down" ? -1 : 1;
+          this._updateChargeDraft({ durationHours: clampChargeHours(curDurH + delta) });
+          return;
+        }
+        this._triggerAction(actId, actionEl);
         return;
       }
 
@@ -3730,6 +3837,21 @@
       }
     }
 
+    _handleInput(ev) {
+      var target = ev && ev.target;
+      if (!target || !target.getAttribute) return;
+      var entId = target.getAttribute("data-entity-input");
+      if (!entId || !this._hass) return;
+      if (this._chargeEntities && entId === this._chargeEntities.chgStartTimeId) {
+        if (this._pendingKeys.has("apply_charging_schedule")) return;
+        var rawVal = String(target.value || "").trim().slice(0, 5);
+        var mins = hhmmToMinutes(rawVal);
+        if (mins !== null) {
+          this._updateChargeDraft({ startTime: minutesToHhmm(mins) });
+        }
+      }
+    }
+
     _handleChange(ev) {
       var target = ev.target;
       if (!target || !target.getAttribute) return;
@@ -3740,6 +3862,14 @@
       if (!rawVal) return;
 
       if (domain === "time") {
+        if (this._chargeEntities && entId === this._chargeEntities.chgStartTimeId) {
+          if (this._pendingKeys.has("apply_charging_schedule")) return;
+          var mins = hhmmToMinutes(rawVal.slice(0, 5));
+          if (mins !== null) {
+            this._updateChargeDraft({ startTime: minutesToHhmm(mins) });
+          }
+          return;
+        }
         var formatted = rawVal.length === 5 ? rawVal + ":00" : rawVal;
         this._callService("time", "set_value", { entity_id: entId, time: formatted }, "input:" + entId);
       } else if (domain === "select") {
@@ -3766,10 +3896,65 @@
       }
     }
 
+    _buildChargingPlanSnapshot() {
+      var base = this._chargeBaseline
+        ? cloneChargeDraft(this._chargeBaseline)
+        : { mode: "off", startTime: "23:00", durationHours: 6, days: [1, 2, 3, 4, 5, 6, 7] };
+      var draft = this._chargeDraft ? cloneChargeDraft(this._chargeDraft) : cloneChargeDraft(base);
+      var ents = this._chargeEntities || {};
+      return {
+        draft: draft,
+        baseline: base,
+        cwmId: ents.chargeWindowModeId || null,
+        applyBtnId: ents.applySchedBtnId || null,
+      };
+    }
+
+    _buildApplyChargingConfirmSpec(spec, t) {
+      var self = this;
+      var plan = this._buildChargingPlanSnapshot();
+      var draft = plan.draft;
+      var meta = this._chargeStatusMeta || {};
+      var winStr = "";
+      if (draft.mode === "fixed") {
+        var sMin = hhmmToMinutes(draft.startTime);
+        if (sMin !== null) {
+          var eMin = (sMin + clampChargeHours(draft.durationHours) * 60) % 1440;
+          winStr = minutesToHhmm(sMin) + " → " + minutesToHhmm(eMin);
+        }
+      } else if (draft.mode === "smart_departure") {
+        if (meta.smartPreviewAction === "enable" && meta.smartPreviewStart && meta.smartPreviewEnd) {
+          winStr = meta.smartPreviewStart + " → " + meta.smartPreviewEnd;
+        } else if (!meta.smartPreviewAction && meta.effectiveAction === "enable" && meta.swStartTime && meta.swEndTime) {
+          winStr = meta.swStartTime + " → " + meta.swEndTime;
+        }
+      }
+      var confirmLabel = draft.mode === "off" ? t.disableSchedule : t.applySchedule;
+      var dialogHint = t.confirmModalHint;
+      if (draft.mode === "off") {
+        dialogHint = meta.isPlugged ? t.confirmDisableOffPluggedBody : t.confirmDisableOffBody;
+      } else if (winStr) {
+        dialogHint = meta.chargingNow
+          ? t.confirmApplyChargingPauseBody.replace("{win}", winStr)
+          : t.confirmApplyWindowBody.replace("{win}", winStr);
+      }
+      return Object.assign({}, spec, {
+        confirmKey: "apply_charging_schedule",
+        confirmLabel: confirmLabel,
+        dialogHint: dialogHint,
+        execute: function () {
+          self._executeApplyChargingSchedule(plan);
+        },
+      });
+    }
+
     _openConfirmDialog(spec, confirmKey, actionEl) {
       var lang = getLang(this._hass);
       var t = getTexts(lang);
-      this._dialogCtrl.open(Object.assign({}, spec, { confirmKey: confirmKey }), t, actionEl);
+      var effectiveSpec = confirmKey === "apply_charging_schedule"
+        ? this._buildApplyChargingConfirmSpec(spec, t)
+        : Object.assign({}, spec, { confirmKey: confirmKey });
+      this._dialogCtrl.open(effectiveSpec, t, actionEl);
     }
 
     _confirmPendingDialogAction() {
@@ -3803,11 +3988,7 @@
       this._callService(spec.domain, spec.service, spec.data, confirmKey);
     }
 
-    _callService(domain, service, data, pendingKey, onFail) {
-      if (!this._hass || typeof this._hass.callService !== "function") return;
-      var self = this;
-      var lang = getLang(this._hass);
-      var t = getTexts(lang);
+    _captureCommandStartSnapshot(pendingKey) {
       var startItems = this._collect(this._hass);
       var startCmdEnt = this._findDomain(startItems, "sensor", "command_result");
       var cmdEntityId = startCmdEnt ? startCmdEnt.id : "sensor.lepas_command_result";
@@ -3835,121 +4016,154 @@
       if (cooldownType) {
         delete this._cooldowns[pendingKey];
       }
+      return {
+        cmdEntityId: cmdEntityId,
+        startChanged: startChanged,
+        startStateVal: startStateVal,
+        cooldownType: cooldownType,
+        wasSynced: wasSynced,
+      };
+    }
+
+    _finishCommandSuccess(snap, pendingKey, lang) {
+      this._pendingKeys.delete(pendingKey);
+      var endLang = this._hass ? getLang(this._hass) : lang;
+      var endCmdEnt = this._hass ? this._findDomain(this._collect(this._hass), "sensor", "command_result") : null;
+      var resolvedId = endCmdEnt ? endCmdEnt.id : snap.cmdEntityId;
+      var curState = (this._hass && this._hass.states && this._hass.states[resolvedId]) || (endCmdEnt && endCmdEnt.s) || null;
+      var curChanged = curState ? (curState.last_changed || curState.last_updated || null) : null;
+      var curStateVal = curState ? curState.state : null;
+      var curOutcome = (curState && (curChanged !== snap.startChanged || curStateVal !== snap.startStateVal))
+        ? formatCommandOutcome(curState, null, endLang, Date.now())
+        : null;
+      if (curOutcome && curOutcome.ok === false) {
+        // Avoid overwriting a newer MQTT failure that arrived while callService was in flight.
+        this._lastCmdFeedback = null;
+        if (snap.cooldownType) {
+          delete this._cooldowns[pendingKey];
+          this._armCooldownTimer();
+        }
+      } else {
+        this._lastCmdFeedback = { ok: true, ts: Date.now() };
+        if (snap.cooldownType) {
+          this._cooldowns[pendingKey] = {
+            until: Date.now() + COOLDOWN_MS,
+            baseCmdChanged: curChanged,
+            baseCmdState: curStateVal,
+            syncType: snap.cooldownType,
+            wasSynced: snap.wasSynced,
+          };
+          this._armCooldownTimer();
+        }
+      }
+      if (this._hass) this._render(this._hass);
+    }
+
+    _finishCommandError(err, pendingKey, cooldownType, t, onFail) {
+      this._pendingKeys.delete(pendingKey);
+      if (cooldownType) {
+        delete this._cooldowns[pendingKey];
+        this._armCooldownTimer();
+      }
+      this._errorMsg = (err && err.message) ? String(err.message) : t.commandFailed;
+      this._lastCmdFeedback = { ok: false, ts: Date.now() };
+      if (typeof onFail === "function") onFail(err);
+      if (this._hass) this._render(this._hass);
+    }
+
+    _callService(domain, service, data, pendingKey, onFail) {
+      if (!this._hass || typeof this._hass.callService !== "function") return;
+      var self = this;
+      var lang = getLang(this._hass);
+      var t = getTexts(lang);
+      var snap = this._captureCommandStartSnapshot(pendingKey);
       this._errorMsg = null;
       this._pendingKeys.add(pendingKey);
       this._render(this._hass);
 
       try {
         Promise.resolve(this._hass.callService(domain, service, data)).then(
-          function () {
-            self._pendingKeys.delete(pendingKey);
-            var endLang = self._hass ? getLang(self._hass) : lang;
-            var endCmdEnt = self._hass ? self._findDomain(self._collect(self._hass), "sensor", "command_result") : null;
-            var resolvedId = endCmdEnt ? endCmdEnt.id : cmdEntityId;
-            var curState = (self._hass && self._hass.states && self._hass.states[resolvedId]) || (endCmdEnt && endCmdEnt.s) || null;
-            var curChanged = curState ? (curState.last_changed || curState.last_updated || null) : null;
-            var curStateVal = curState ? curState.state : null;
-            var curOutcome = (curState && (curChanged !== startChanged || curStateVal !== startStateVal))
-              ? formatCommandOutcome(curState, null, endLang, Date.now())
-              : null;
-            if (curOutcome && curOutcome.ok === false) {
-              // Avoid overwriting a newer MQTT failure that arrived while callService was in flight.
-              self._lastCmdFeedback = null;
-              if (cooldownType) {
-                delete self._cooldowns[pendingKey];
-                self._armCooldownTimer();
-              }
-            } else {
-              self._lastCmdFeedback = { ok: true, ts: Date.now() };
-              if (cooldownType) {
-                self._cooldowns[pendingKey] = {
-                  until: Date.now() + COOLDOWN_MS,
-                  baseCmdChanged: curChanged,
-                  baseCmdState: curStateVal,
-                  syncType: cooldownType,
-                  wasSynced: wasSynced,
-                };
-                self._armCooldownTimer();
-              }
-            }
-            if (self._hass) self._render(self._hass);
-          },
-          function (err) {
-            self._pendingKeys.delete(pendingKey);
-            if (cooldownType) {
-              delete self._cooldowns[pendingKey];
-              self._armCooldownTimer();
-            }
-            self._errorMsg = (err && err.message) ? String(err.message) : t.commandFailed;
-            self._lastCmdFeedback = { ok: false, ts: Date.now() };
-            if (typeof onFail === "function") onFail(err);
-            if (self._hass) self._render(self._hass);
-          }
+          function () { self._finishCommandSuccess(snap, pendingKey, lang); },
+          function (err) { self._finishCommandError(err, pendingKey, snap.cooldownType, t, onFail); }
         );
       } catch (syncErr) {
-        this._pendingKeys.delete(pendingKey);
-        if (cooldownType) {
-          delete this._cooldowns[pendingKey];
-          self._armCooldownTimer();
-        }
-        this._errorMsg = (syncErr && syncErr.message) ? String(syncErr.message) : t.commandFailed;
-        this._lastCmdFeedback = { ok: false, ts: Date.now() };
-        if (typeof onFail === "function") onFail(syncErr);
-        this._render(this._hass);
+        this._finishCommandError(syncErr, pendingKey, snap.cooldownType, t, onFail);
       }
     }
 
-    _handleChargeDaysSelect(nextDays) {
-      if (this._pendingKeys.has("charge_days_select")) return;
-      if (!this._hass || !Array.isArray(nextDays) || !nextDays.length) return;
-      var curDays = this._currentChargeDays || [1, 2, 3, 4, 5, 6, 7];
-      if (nextDays.join(",") === curDays.join(",")) return;
-      var baseSig = this._currentChargeDaysBaseSig || curDays.join(",");
-      var pendingKey = "charge_days_select";
-      var self = this;
+    _updateChargeDraft(patch) {
+      if (!this._hass) return;
+      var base = this._chargeBaseline
+        ? cloneChargeDraft(this._chargeBaseline)
+        : { mode: "off", startTime: "23:00", durationHours: 6, days: [1, 2, 3, 4, 5, 6, 7] };
+      var cur = this._chargeDraft ? cloneChargeDraft(this._chargeDraft) : cloneChargeDraft(base);
+      if (patch && typeof patch.mode === "string") cur.mode = patch.mode;
+      if (patch && typeof patch.startTime === "string") cur.startTime = patch.startTime;
+      if (patch && typeof patch.durationHours === "number" && Number.isFinite(patch.durationHours)) {
+        cur.durationHours = clampChargeHours(patch.durationHours);
+      }
+      if (patch && Array.isArray(patch.days) && patch.days.length) {
+        var normD = normalizeDaysList(patch.days);
+        if (normD) cur.days = normD;
+      }
+      this._chargeDraft = cur;
+      this._chargeDraftDirty = !areChargeDraftsEqual(cur, base);
+      this._errorMsg = null;
+      this._render(this._hass);
+    }
+
+    async _executeApplyChargingSchedule(planSnapshot) {
+      if (!this._hass || typeof this._hass.callService !== "function") return;
+      var pendingKey = "apply_charging_schedule";
       var lang = getLang(this._hass);
       var t = getTexts(lang);
+      var plan = planSnapshot || this._buildChargingPlanSnapshot();
+      var draft = plan.draft;
+      var base = plan.baseline;
+      var cwmId = plan.cwmId;
+      var applyBtnId = plan.applyBtnId;
+      var entryId = this._currentEntryId;
+      var snap = this._captureCommandStartSnapshot(pendingKey);
+      var needMode = Boolean(cwmId && draft.mode && draft.mode !== base.mode);
+      var daysChanged = (draft.days || []).join(",") !== (base.days || []).join(",");
+      var needSchedule = Boolean(
+        draft.mode === "fixed" &&
+        (draft.startTime !== base.startTime ||
+          clampChargeHours(draft.durationHours) !== clampChargeHours(base.durationHours) ||
+          daysChanged)
+      );
 
       this._errorMsg = null;
-      this._optimisticChargeDays = { days: nextDays.slice(), baseSig: baseSig, ts: Date.now() };
-      this._armOptimisticTimer();
       this._pendingKeys.add(pendingKey);
       this._render(this._hass);
 
-      var finishFail = function (err) {
-        self._pendingKeys.delete(pendingKey);
-        var msg = (err && err.message) ? String(err.message) : t.commandFailed;
-        var isServiceMissing = ((/service|action/i.test(msg) && /not\s*found|unknown/i.test(msg)) || /not_found/i.test(msg));
-        var fallbackPreset = presetForDays(nextDays);
-        var selectId = self._chargeDaysEntityId;
-        if (isServiceMissing && selectId && fallbackPreset && fallbackPreset !== "custom") {
-          self._optimisticChargeDays = { days: nextDays.slice(), baseSig: baseSig, ts: Date.now() };
-          self._armOptimisticTimer();
-          self._callService("select", "select_option", { entity_id: selectId, option: fallbackPreset }, pendingKey, function () {
-            self._optimisticChargeDays = null;
-            self._armOptimisticTimer();
-          });
-          return;
-        }
-        self._optimisticChargeDays = null;
-        self._armOptimisticTimer();
-        self._errorMsg = msg;
-        if (self._hass) self._render(self._hass);
-      };
-
       try {
-        Promise.resolve(this._hass.callService("lepas", "set_charging_schedule", {
-          days: nextDays.slice(),
-          apply: false,
-        })).then(
-          function () {
-            self._pendingKeys.delete(pendingKey);
-            if (self._hass) self._render(self._hass);
-          },
-          finishFail
-        );
-      } catch (syncErr) {
-        finishFail(syncErr);
+        if (needMode) {
+          await this._hass.callService("select", "select_option", {
+            entity_id: cwmId,
+            option: draft.mode,
+          });
+        }
+        if (needSchedule) {
+          var schedPayload = {
+            start_time: draft.startTime,
+            duration_hours: clampChargeHours(draft.durationHours),
+            days: draft.days.slice(),
+            apply: false,
+          };
+          if (entryId) {
+            schedPayload.entry_id = entryId;
+          }
+          await this._hass.callService("lepas", "set_charging_schedule", schedPayload);
+        }
+        if (applyBtnId) {
+          await this._hass.callService("button", "press", { entity_id: applyBtnId });
+        }
+        this._chargeDraft = null;
+        this._chargeDraftDirty = false;
+        this._finishCommandSuccess(snap, pendingKey, lang);
+      } catch (err) {
+        this._finishCommandError(err, pendingKey, snap.cooldownType, t, null);
       }
     }
 
@@ -4429,23 +4643,12 @@
         if (sd.vent) regSwitchToggle("seat_" + sd.slug + "_vent", sd.vent);
       });
       regSwitchToggle("charging_toggle", chgSwitch);
-      regSwitchToggle("scheduled_charging_toggle", schedSwitch);
       regSwitchToggle("quick_departure_toggle", quickDep);
       regSwitchToggle("sync_charge_toggle", syncCharge);
       regSwitchToggle("battery_pack_heat_toggle", batteryHeat);
       regSwitchToggle("sync_battery_heat_toggle", syncBatteryHeat);
       regSwitchToggle("auto_updates_toggle", autoUpdatesSw);
 
-      if (chgDur) {
-        var chAttrs = chgDur.s.attributes || {};
-        var chMin = typeof chAttrs.min === "number" ? chAttrs.min : 1;
-        var chMax = typeof chAttrs.max === "number" ? chAttrs.max : 12;
-        var chStep = typeof chAttrs.step === "number" ? chAttrs.step : 1;
-        var chCur = this._num(chgDur.s);
-        if (chCur === null) chCur = 6;
-        regAction("charge_dur_down", "number", "set_value", { entity_id: chgDur.id, value: Math.max(chMin, chCur - chStep) }, false, "charge_dur");
-        regAction("charge_dur_up", "number", "set_value", { entity_id: chgDur.id, value: Math.min(chMax, chCur + chStep) }, false, "charge_dur");
-      }
       weekDays.forEach(function (wd) {
         if (wd.sw) regSwitchToggle("day_toggle_" + wd.slug, wd.sw);
       });
@@ -4656,6 +4859,7 @@
         chgStartTime: chgStartTime,
         chgDur: chgDur,
         chgDays: chgDays,
+        applySchedBtn: applySchedBtn,
         nextDep: nextDep,
         schedDep: schedDep,
         quickDep: quickDep,
@@ -5097,10 +5301,17 @@
       var schedChgHtml = hasSchedChg ? (
         '<div class="' + schedPanelCls("charge") + '" data-bind="schedChgSurface" ' + schedPanelAttrs("charge") + ">" +
           '<div class="sec-hdr"><span class="sec-hdr-title">' + svgIcon("calendar", "sec-ico") + "<span>" + self._h(t.scheduledCharging) + '</span></span><span class="badge hidden" data-bind="schedSyncBadge"></span></div>' +
-          (ctx.schedSwitch ? '<button type="button" class="ctrl-btn" data-action-id="scheduled_charging_toggle" data-confirm-key="scheduled_charging_toggle" data-bind="schedToggleBtn"></button>' : "") +
+          '<div class="sched-car-status-bar" data-bind="schedCarStatusBar" role="status">' +
+            '<span class="sched-car-status-main num" data-bind="schedCarStatusText"></span>' +
+            '<span class="sched-car-status-sub hidden" data-bind="schedCarStatusSub" hidden></span>' +
+          "</div>" +
           chargeModeSwitchHtml +
           chargeStatusBadgesHtml +
           timelineHtml +
+          '<div class="sched-off-box hidden" data-bind="schedOffBox" hidden>' +
+            '<div class="sched-off-info" data-bind="schedOffInfo">' + self._h(t.schedOffInfo) + "</div>" +
+            '<div class="info-banner is-amber hidden" role="status" data-bind="schedOffCableWarn" hidden>' + self._h(t.schedOffCableWarn) + "</div>" +
+          "</div>" +
           '<div class="manual-charge-box" data-bind="manualChargeBox">' +
             (ctx.chgStartTime ? '<div class="field-row"><label class="field-lbl">' + self._h(t.startTime) + '</label><input type="time" inputmode="none" class="ctrl-input num" data-entity-input="' + self._h(ctx.chgStartTime.id) + '" data-uid="input:' + self._h(ctx.chgStartTime.id) + '"></div>' : "") +
             (ctx.chgDur ? '<div class="field-row"><span class="field-lbl">' + self._h(t.chargeDuration) + '</span><div class="stepper" style="min-width:150px"><button type="button" class="ctrl-btn" data-action-id="charge_dur_down" aria-label="-">' + svgIcon("minus", "btn-ico") + '</button><span class="num" data-bind="chgDurText">—</span><button type="button" class="ctrl-btn" data-action-id="charge_dur_up" aria-label="+">' + svgIcon("plus", "btn-ico") + "</button></div></div>" : "") +
@@ -6205,34 +6416,190 @@
       setStat("hvVoltBadge", vm.hvVolt);
       setStat("hvCurrBadge", vm.hvCurr);
 
-      var schedToggleBtn = root.querySelector('[data-bind="schedToggleBtn"]');
-      if (schedToggleBtn && vm.schedSwitch) {
-        var scOn = this._isOn(vm.schedSwitch);
-        this._applyBtnState(schedToggleBtn, t.scheduledCharging + ": " + (scOn ? t.on : t.off), "scheduled_charging_toggle", "scheduled_charging_toggle", scOn ? "is-emerald" : "", t, "calendar");
+      var rawChgStatus = (vm.chgStatus && vm.chgStatus.s && !this._dead(vm.chgStatus.s))
+        ? String(vm.chgStatus.s.state || "").trim()
+        : "";
+      var lowChgStatus = rawChgStatus.toLowerCase();
+      var csAttr = (vm.chgStatus && vm.chgStatus.s && vm.chgStatus.s.attributes) ? vm.chgStatus.s.attributes.charge_state : null;
+      var chargeComplete = Boolean(
+        csAttr === 2 ||
+        csAttr === "2" ||
+        lowChgStatus === "2" ||
+        /^(?:ricarica\s+completat|charg(?:e|ing)\s+complet|opladen\s+voltooid|complet)/i.test(lowChgStatus)
+      );
+      var chargingNow = !chargeComplete && Boolean(isCharging || csAttr === 1 || csAttr === "1");
+      var schedSwitchOn = Boolean(vm.schedSwitch && this._isOn(vm.schedSwitch));
+      var hasPlug = Boolean(vm.plug && !this._dead(vm.plug.s));
+      var isPlugged = Boolean(hasPlug && this._isOn(vm.plug));
+
+      var carBar = root.querySelector('[data-bind="schedCarStatusBar"]');
+      var carBarTxt = root.querySelector('[data-bind="schedCarStatusText"]');
+      var carBarSub = root.querySelector('[data-bind="schedCarStatusSub"]');
+      if (carBar && carBarTxt) {
+        carBar.classList.remove("is-emerald", "is-glacier");
+        var barMain = "";
+        var barSub = "";
+        if (chargingNow) {
+          carBar.classList.add("is-emerald");
+          var chgBarParts = [t.carStatusPrefix + ": " + t.carStatusCharging];
+          if (vm.chgPower && !this._dead(vm.chgPower.s)) {
+            var barPwr = this._num(vm.chgPower.s);
+            if (barPwr !== null && barPwr > 0) {
+              var hasPwrUnit = Boolean(vm.chgPower.s.attributes && vm.chgPower.s.attributes.unit_of_measurement);
+              chgBarParts.push(this._disp(vm.chgPower.s) + (hasPwrUnit ? "" : " kW"));
+            }
+          }
+          var barRemMins = (vm.remTime && !this._dead(vm.remTime.s)) ? parseRemainingChargeMinutes(vm.remTime.s) : null;
+          if (barRemMins !== null) {
+            var barNow = new Date();
+            var barEndStr = minutesToHhmm(barNow.getHours() * 60 + barNow.getMinutes() + barRemMins);
+            chgBarParts.push(t.carStatusEndEst + " ~" + barEndStr);
+          }
+          barMain = chgBarParts.join(" · ");
+          if (vm.schedSwitch) {
+            barSub = t.carTimerLabel + ": " + (schedSwitchOn ? t.on : t.off);
+          }
+        } else if (chargeComplete) {
+          carBar.classList.add("is-emerald");
+          barMain = t.carStatusPrefix + ": " + t.carStatusComplete;
+        } else if (schedSwitchOn) {
+          carBar.classList.add("is-glacier");
+          var scAttrs = (vm.schedSwitch && vm.schedSwitch.s && vm.schedSwitch.s.attributes) ? vm.schedSwitch.s.attributes : {};
+          var rawCarStart = scAttrs.orario_sull_auto || scAttrs.car_start_time || swAttrs.car_start_time || null;
+          var carStartMin = rawCarStart ? hhmmToMinutes(String(rawCarStart)) : null;
+          var carStartStr = carStartMin !== null ? minutesToHhmm(carStartMin) : "";
+          var rawCarEnd = scAttrs.fine_sull_auto || scAttrs.car_end_time || swAttrs.car_end_time || null;
+          var carEndMin = rawCarEnd ? hhmmToMinutes(String(rawCarEnd)) : null;
+          var carEndStr = carEndMin !== null ? minutesToHhmm(carEndMin) : "";
+          if (!carEndStr && carStartMin !== null) {
+            var rawCarDur = scAttrs.durata_sull_auto != null ? scAttrs.durata_sull_auto : scAttrs.durata_ore_sull_auto;
+            if (rawCarDur != null) {
+              var parsedCarDur = parseFloat(String(rawCarDur).replace(",", "."));
+              if (Number.isFinite(parsedCarDur) && parsedCarDur > 0) {
+                var carDurMins = parsedCarDur > 24 ? Math.round(parsedCarDur) : Math.round(parsedCarDur * 60);
+                carEndStr = minutesToHhmm(carStartMin + carDurMins);
+              }
+            }
+          }
+          var winCarPart = carStartStr ? (carEndStr ? (carStartStr + " → " + carEndStr) : carStartStr) : "";
+          barMain = t.carStatusPrefix + ": " + t.carStatusTimerWaiting + (winCarPart ? (" · " + winCarPart) : "");
+        } else {
+          var cablePart = hasPlug ? (" · " + (isPlugged ? t.carCablePlugged : t.carCableUnplugged)) : "";
+          barMain = t.carStatusPrefix + ": " + t.carStatusTimerOff + cablePart;
+        }
+        carBarTxt.textContent = barMain;
+        if (carBarSub) {
+          carBarSub.textContent = barSub;
+          carBarSub.classList.toggle("hidden", !barSub);
+          carBarSub.hidden = !barSub;
+        }
+      }
+
+      // Reconcile local charge draft against HA baseline
+      var baseWinMode = "";
+      if (vm.chargeWindowMode) {
+        baseWinMode = !this._dead(vm.chargeWindowMode.s) ? String(vm.chargeWindowMode.s.state || "").trim() : "";
+        if (!baseWinMode && schedWinAlive && typeof swAttrs.window_mode === "string") {
+          baseWinMode = swAttrs.window_mode.trim();
+        }
+        if (!baseWinMode && vm.syncCharge && !this._dead(vm.syncCharge.s)) {
+          baseWinMode = this._isOn(vm.syncCharge) ? "smart_departure" : "off";
+        }
+        if (!baseWinMode) baseWinMode = "off";
+      } else if (vm.syncCharge) {
+        baseWinMode = this._isOn(vm.syncCharge) ? "smart_departure" : "fixed";
+      } else if (schedWinAlive && typeof swAttrs.window_mode === "string" && swAttrs.window_mode.trim()) {
+        baseWinMode = swAttrs.window_mode.trim();
+      } else {
+        baseWinMode = "fixed";
+      }
+
+      var baseStartTime = "23:00";
+      if (vm.chgStartTime && vm.chgStartTime.s && !this._dead(vm.chgStartTime.s)) {
+        var stMin = hhmmToMinutes(String(vm.chgStartTime.s.state || "").trim().slice(0, 5));
+        if (stMin !== null) baseStartTime = minutesToHhmm(stMin);
+      } else if (schedWinAlive && typeof swAttrs.start_time === "string" && hhmmToMinutes(swAttrs.start_time) !== null) {
+        baseStartTime = minutesToHhmm(hhmmToMinutes(swAttrs.start_time));
+      }
+
+      var baseDurHours = 6;
+      if (vm.chgDur && vm.chgDur.s && !this._dead(vm.chgDur.s) && this._num(vm.chgDur.s) !== null) {
+        baseDurHours = clampChargeHours(this._num(vm.chgDur.s));
+      } else if (schedWinAlive && typeof swAttrs.duration_hours === "number" && Number.isFinite(swAttrs.duration_hours)) {
+        baseDurHours = clampChargeHours(swAttrs.duration_hours);
+      }
+
+      this._chargeDaysEntityId = vm.chgDays ? vm.chgDays.id : null;
+      var entityDays = (vm.chgDays && vm.chgDays.s && vm.chgDays.s.attributes && normalizeDaysList(vm.chgDays.s.attributes.days)) ||
+        (vm.chgDays && vm.chgDays.s && presetDaysForKey(vm.chgDays.s.state)) ||
+        (vm.schedWindow && vm.schedWindow.s && vm.schedWindow.s.attributes && normalizeDaysList(vm.schedWindow.s.attributes.days)) ||
+        [1, 2, 3, 4, 5, 6, 7];
+
+      this._chargeBaseline = {
+        mode: baseWinMode,
+        startTime: baseStartTime,
+        durationHours: baseDurHours,
+        days: entityDays.slice(),
+      };
+      this._chargeEntities = {
+        chargeWindowModeId: vm.chargeWindowMode ? vm.chargeWindowMode.id : null,
+        chgStartTimeId: vm.chgStartTime ? vm.chgStartTime.id : null,
+        chgDurId: vm.chgDur ? vm.chgDur.id : null,
+        chgDaysId: vm.chgDays ? vm.chgDays.id : null,
+        applySchedBtnId: vm.applySchedBtn ? vm.applySchedBtn.id : null,
+      };
+      this._chargeStatusMeta = {
+        chargingNow: chargingNow,
+        chargeComplete: chargeComplete,
+        isPlugged: isPlugged,
+        smartPreviewAction: (schedWinAlive && typeof swAttrs.smart_preview_action === "string") ? swAttrs.smart_preview_action : "",
+        smartPreviewStart: (schedWinAlive && typeof swAttrs.smart_preview_start_time === "string") ? swAttrs.smart_preview_start_time.trim() : "",
+        smartPreviewEnd: (schedWinAlive && typeof swAttrs.smart_preview_end_time === "string") ? swAttrs.smart_preview_end_time.trim() : "",
+        effectiveAction: (schedWinAlive && typeof swAttrs.effective_action === "string") ? swAttrs.effective_action : "",
+        swStartTime: (schedWinAlive && typeof swAttrs.start_time === "string") ? swAttrs.start_time.trim() : "",
+        swEndTime: (schedWinAlive && typeof swAttrs.end_time === "string") ? swAttrs.end_time.trim() : "",
+      };
+
+      if (!this._chargeDraft || !this._chargeDraftDirty) {
+        this._chargeDraft = cloneChargeDraft(this._chargeBaseline);
+        this._chargeDraftDirty = false;
+      } else {
+        this._chargeDraftDirty = !areChargeDraftsEqual(this._chargeDraft, this._chargeBaseline);
+        if (!this._chargeDraftDirty) {
+          this._chargeDraft = cloneChargeDraft(this._chargeBaseline);
+        }
+      }
+
+      var curWinMode = this._chargeDraft.mode;
+      var syncBadge = root.querySelector('[data-bind="schedSyncBadge"]');
+      if (syncBadge) {
+        if (this._chargeDraftDirty) {
+          syncBadge.classList.remove("hidden", "is-emerald");
+          syncBadge.hidden = false;
+          syncBadge.classList.add("is-amber");
+          syncBadge.textContent = t.draftToApply;
+        } else if (schedWinAlive && (swAttrs.synced_with_car === true || swAttrs.synced_with_car === false)) {
+          syncBadge.classList.remove("hidden");
+          syncBadge.hidden = false;
+          syncBadge.classList.toggle("is-emerald", swAttrs.synced_with_car === true);
+          syncBadge.classList.toggle("is-amber", swAttrs.synced_with_car === false);
+          syncBadge.textContent = swAttrs.synced_with_car ? t.synced : t.pendingSync;
+        } else if (schedWinAlive && swAttrs.plan_reason === "charging_active") {
+          syncBadge.classList.remove("hidden", "is-amber");
+          syncBadge.hidden = false;
+          syncBadge.classList.add("is-emerald");
+          syncBadge.textContent = t.chargingActiveBadge;
+        } else {
+          syncBadge.classList.add("hidden");
+          syncBadge.hidden = true;
+        }
       }
 
       var fb2131 = root.querySelector('[data-bind="fallback2131Badge"]');
-      if (vm.schedWindow && vm.schedWindow.s) {
-        var syncBadge = root.querySelector('[data-bind="schedSyncBadge"]');
-        if (syncBadge) {
-          if (schedWinAlive && swAttrs.plan_reason === "charging_active") {
-            syncBadge.classList.remove("hidden", "is-amber");
-            syncBadge.classList.add("is-emerald");
-            syncBadge.textContent = t.chargingActiveBadge;
-          } else if (swAttrs.synced_with_car === true || swAttrs.synced_with_car === false) {
-            syncBadge.classList.remove("hidden");
-            syncBadge.classList.toggle("is-emerald", swAttrs.synced_with_car === true);
-            syncBadge.classList.toggle("is-amber", swAttrs.synced_with_car === false);
-            syncBadge.textContent = swAttrs.synced_with_car ? t.synced : t.pendingSync;
-          } else {
-            syncBadge.classList.add("hidden");
-          }
-        }
-        if (fb2131) {
-          var isAllSeven = Array.isArray(swAttrs.days) && swAttrs.days.length === 7;
-          var selectedNotAll = vm.chgDays && vm.chgDays.s && vm.chgDays.s.state !== "all_days";
-          fb2131.classList.toggle("hidden", !(isAllSeven && selectedNotAll));
-        }
+      if (vm.schedWindow && vm.schedWindow.s && fb2131) {
+        var isAllSeven = Array.isArray(swAttrs.days) && swAttrs.days.length === 7;
+        var selectedNotAll = vm.chgDays && vm.chgDays.s && vm.chgDays.s.state !== "all_days";
+        fb2131.classList.toggle("hidden", !(isAllSeven && selectedNotAll));
       }
 
       // Contextual charging status badges
@@ -6271,48 +6638,32 @@
       // Window mode selector (Phase 2 select) or legacy sync_charge_to_departure fallback
       var manualBox = root.querySelector('[data-bind="manualChargeBox"]');
       var depBox = root.querySelector('[data-bind="departureChargeBox"]');
+      var schedOffBox = root.querySelector('[data-bind="schedOffBox"]');
+      var schedOffInfoEl = root.querySelector('[data-bind="schedOffInfo"]');
+      var schedOffCableWarnEl = root.querySelector('[data-bind="schedOffCableWarn"]');
       var homePowerBox = root.querySelector('[data-bind="homePowerBox"]');
       var isOffMode = false;
       var resolvedWinMode = "";
+      var isApplyPending = this._pendingKeys.has("apply_charging_schedule");
       if (vm.chargeWindowMode) {
         this._syncChargeState = null;
-        var rawWinMode = !this._dead(vm.chargeWindowMode.s) ? String(vm.chargeWindowMode.s.state || "").trim() : "";
-        if (!rawWinMode && schedWinAlive && typeof swAttrs.window_mode === "string") {
-          rawWinMode = swAttrs.window_mode.trim();
-        }
-        if (!rawWinMode && vm.syncCharge && !this._dead(vm.syncCharge.s)) {
-          rawWinMode = this._isOn(vm.syncCharge) ? "smart_departure" : "off";
-        }
-        var curWinMode = rawWinMode;
-        if (this._optimisticChargeWindowMode) {
-          if ((Date.now() - this._optimisticChargeWindowMode.ts) < OPTIMISTIC_TTL_MS &&
-              this._optimisticChargeWindowMode.baseState === rawWinMode) {
-            curWinMode = this._optimisticChargeWindowMode.value;
-          } else {
-            this._optimisticChargeWindowMode = null;
-          }
-        }
-        this._chargeWindowModeState = { id: vm.chargeWindowMode.id, state: curWinMode, baseState: rawWinMode };
         resolvedWinMode = curWinMode;
-        var isCwmPending = this._pendingKeys.has("charge_window_mode");
         var cwmBtns = root.querySelectorAll("[data-charge-window-mode]");
         for (var cwi = 0; cwi < cwmBtns.length; cwi += 1) {
           var cwOpt = cwmBtns[cwi].getAttribute("data-charge-window-mode");
           var cwActive = cwOpt === curWinMode;
           cwmBtns[cwi].classList.toggle("is-active", cwActive);
-          cwmBtns[cwi].classList.toggle("is-pending", isCwmPending);
+          cwmBtns[cwi].classList.toggle("is-pending", isApplyPending);
           cwmBtns[cwi].setAttribute("aria-pressed", cwActive ? "true" : "false");
         }
         var isSmartMode = curWinMode === "smart_departure";
         isOffMode = curWinMode === "off";
-        var showDepPreview = isSmartMode || showQuick;
+        var showDepPreview = isSmartMode || (showQuick && !isOffMode);
         if (manualBox) manualBox.classList.toggle("hidden", isSmartMode || isOffMode);
         if (depBox) depBox.classList.toggle("hidden", !showDepPreview);
         if (homePowerBox) homePowerBox.classList.toggle("hidden", isOffMode);
         if (fb2131 && isOffMode) fb2131.classList.add("hidden");
       } else {
-        this._optimisticChargeWindowMode = null;
-        this._chargeWindowModeState = null;
         this._syncChargeState = vm.syncCharge ? { id: vm.syncCharge.id, on: this._isOn(vm.syncCharge) } : null;
         resolvedWinMode = (schedWinAlive && typeof swAttrs.window_mode === "string") ? swAttrs.window_mode.trim() : "";
         var isDepMode = Boolean(this._syncChargeState && this._syncChargeState.on);
@@ -6329,38 +6680,43 @@
         if (manualBox) manualBox.classList.toggle("hidden", isDepMode);
         if (depBox) depBox.classList.toggle("hidden", !isDepMode);
       }
+      if (schedOffBox) {
+        schedOffBox.classList.toggle("hidden", !isOffMode);
+        schedOffBox.hidden = !isOffMode;
+      }
+      if (schedOffInfoEl) schedOffInfoEl.textContent = t.schedOffInfo;
+      if (schedOffCableWarnEl) {
+        var showOffCableWarn = isOffMode && isPlugged;
+        schedOffCableWarnEl.textContent = t.schedOffCableWarn;
+        schedOffCableWarnEl.classList.toggle("hidden", !showOffCableWarn);
+        schedOffCableWarnEl.hidden = !showOffCableWarn;
+      }
       var applySchedBtnEl = root.querySelector('[data-bind="applySchedBtn"]');
       if (applySchedBtnEl) {
-        var isChgActivePlan = Boolean(schedWinAlive && swAttrs.plan_reason === "charging_active");
-        var isChgSynced = Boolean(schedWinAlive && swAttrs.synced_with_car === true);
-        applySchedBtnEl.classList.toggle("hidden", isOffMode);
-        applySchedBtnEl.hidden = isOffMode;
+        var isChgNeedsApply = Boolean(this._chargeDraftDirty || (schedWinAlive && swAttrs.synced_with_car === false));
+        applySchedBtnEl.classList.remove("hidden");
+        applySchedBtnEl.hidden = false;
         this._applyBtnState(
           applySchedBtnEl,
-          t.applySchedule,
+          isOffMode ? t.disableSchedule : t.applySchedule,
           "apply_charging_schedule",
           "apply_charging_schedule",
-          (isChgSynced || isChgActivePlan) ? "" : "is-primary",
+          isChgNeedsApply ? "is-primary" : "",
           t,
-          "check"
+          isOffMode ? "wake" : "check"
         );
-        if (isChgActivePlan) {
-          applySchedBtnEl.disabled = true;
-        }
       }
       if (vm.schedWindow && vm.schedWindow.s) {
         var wrapEl = root.querySelector('[data-bind="timelineWrap"]');
         var trackEl = root.querySelector('[data-bind="timelineTrack"]');
         var swTxt = root.querySelector('[data-bind="schedWindowText"]');
-        var remMins = (vm.remTime && !this._dead(vm.remTime.s)) ? parseRemainingChargeMinutes(vm.remTime.s) : null;
         var tl = resolveChargeTimelineState({
           schedWinAlive: schedWinAlive,
           swAttrs: swAttrs,
           swState: vm.schedWindow.s.state,
           winMode: resolvedWinMode,
-          isCharging: isCharging,
-          remMinutes: remMins,
-          nowDate: new Date(),
+          draftStartTime: this._chargeDraft.startTime,
+          draftDurationHours: this._chargeDraft.durationHours,
           t: t,
         });
         if (wrapEl) {
@@ -6371,9 +6727,8 @@
           if (trackEl.getAttribute("data-seg-key") !== tl.segKey) {
             trackEl.setAttribute("data-seg-key", tl.segKey);
             trackEl.setAttribute("data-timeline-kind", tl.kind);
-            var segCls = "timeline-seg" + (tl.kind === "live" ? " is-live" : "");
             trackEl.innerHTML = tl.segs.map(function (sg) {
-              return '<div class="' + segCls + '" data-timeline-seg style="left:' + sg.left + "%;width:" + sg.width + '%"></div>';
+              return '<div class="timeline-seg" data-timeline-seg style="left:' + sg.left + "%;width:" + sg.width + '%"></div>';
             }).join("");
           }
         }
@@ -6383,12 +6738,25 @@
       }
       var depChargeStartEl = root.querySelector('[data-bind="depChargeStartText"]');
       if (depChargeStartEl) {
-        var pStartChg = vm.nextDep && vm.nextDep.s && vm.nextDep.s.attributes && vm.nextDep.s.attributes.planned_charge_start;
-        var nextDepRawState = (vm.nextDep && !this._dead(vm.nextDep.s) && vm.nextDep.s.state != null) ? String(vm.nextDep.s.state).trim() : "";
+        var nextDepAlive = Boolean(vm.nextDep && !this._dead(vm.nextDep.s));
+        var nextDepAttrs = (nextDepAlive && vm.nextDep.s.attributes) ? vm.nextDep.s.attributes : {};
+        var pStartChg = nextDepAttrs.planned_charge_start ? String(nextDepAttrs.planned_charge_start).trim() : "";
+        var nextDepRawState = (nextDepAlive && vm.nextDep.s.state != null) ? String(vm.nextDep.s.state).trim() : "";
         var nextDepSuffix = nextDepRawState ? (" · " + nextDepRawState) : "";
-        var hasNextDep = Boolean(vm.nextDep && !this._dead(vm.nextDep.s) && vm.nextDep.s.attributes && vm.nextDep.s.attributes.departure_at);
+        var hasNextDep = Boolean(nextDepAlive && nextDepAttrs.departure_at);
         var planReason = (schedWinAlive && typeof swAttrs.plan_reason === "string") ? swAttrs.plan_reason : "";
-        if (pStartChg) {
+        var spPreviewAction = (schedWinAlive && typeof swAttrs.smart_preview_action === "string") ? swAttrs.smart_preview_action : "";
+        var spPreviewReason = (schedWinAlive && typeof swAttrs.smart_preview_reason === "string" && swAttrs.smart_preview_reason)
+          ? swAttrs.smart_preview_reason
+          : planReason;
+        var spPreviewStart = (schedWinAlive && typeof swAttrs.smart_preview_start_time === "string") ? swAttrs.smart_preview_start_time.trim() : "";
+        var spPreviewTarget = (schedWinAlive && typeof swAttrs.smart_preview_target_time === "string" && swAttrs.smart_preview_target_time.trim())
+          ? swAttrs.smart_preview_target_time.trim()
+          : ((schedWinAlive && typeof swAttrs.smart_preview_end_time === "string") ? swAttrs.smart_preview_end_time.trim() : "");
+        if (spPreviewStart && (spPreviewAction === "enable" || !spPreviewAction)) {
+          var estEndPart = spPreviewTarget ? (" (" + t.smartEstEndWord + " ~" + spPreviewTarget + ")") : "";
+          depChargeStartEl.textContent = t.smartEstStart + ": " + spPreviewStart + estEndPart + nextDepSuffix;
+        } else if (pStartChg && spPreviewAction !== "disable" && spPreviewAction !== "noop") {
           depChargeStartEl.textContent = t.chargeStartHint + ": " + pStartChg + nextDepSuffix;
         } else if (hasNextDep) {
           var reasonMap = {
@@ -6399,7 +6767,7 @@
             no_departure_24h: t.smartDepartureOver24h,
             unknown_location: t.smartUnknownLocation,
           };
-          var reasonLbl = Object.prototype.hasOwnProperty.call(reasonMap, planReason) ? reasonMap[planReason] : "";
+          var reasonLbl = Object.prototype.hasOwnProperty.call(reasonMap, spPreviewReason) ? reasonMap[spPreviewReason] : "";
           depChargeStartEl.textContent = reasonLbl
             ? (reasonLbl + nextDepSuffix)
             : (t.chargeStartHint + ": —" + nextDepSuffix);
@@ -6497,37 +6865,33 @@
         }
       }
 
-      // L-D charge days + quick presets + optimistic reconciliation
-      this._chargeDaysEntityId = vm.chgDays ? vm.chgDays.id : null;
-      var entityDays = (vm.chgDays && vm.chgDays.s && vm.chgDays.s.attributes && normalizeDaysList(vm.chgDays.s.attributes.days)) ||
-        (vm.chgDays && vm.chgDays.s && presetDaysForKey(vm.chgDays.s.state)) ||
-        (vm.schedWindow && vm.schedWindow.s && vm.schedWindow.s.attributes && normalizeDaysList(vm.schedWindow.s.attributes.days)) ||
-        [1, 2, 3, 4, 5, 6, 7];
-      var entityDaysSig = entityDays.join(",");
-      var activeChargeDays = entityDays;
-      if (this._optimisticChargeDays) {
-        if ((Date.now() - this._optimisticChargeDays.ts) < OPTIMISTIC_TTL_MS &&
-            this._optimisticChargeDays.baseSig === entityDaysSig) {
-          activeChargeDays = this._optimisticChargeDays.days;
-        } else {
-          this._optimisticChargeDays = null;
-        }
-      }
+      // L-D charge days + draft inputs
+      var activeChargeDays = this._chargeDraft && Array.isArray(this._chargeDraft.days)
+        ? this._chargeDraft.days
+        : entityDays;
       this._currentChargeDays = activeChargeDays.slice();
-      this._currentChargeDaysBaseSig = entityDaysSig;
+      this._currentChargeDaysBaseSig = entityDays.join(",");
 
       var activeDaySet = Object.create(null);
       for (var adi = 0; adi < activeChargeDays.length; adi += 1) {
         activeDaySet[activeChargeDays[adi]] = true;
       }
-      var isDaysPending = this._pendingKeys.has("charge_days_select");
       var chgDayChips = root.querySelectorAll("[data-charge-day]");
       for (var cdi = 0; cdi < chgDayChips.length; cdi += 1) {
         var chipDay = parseInt(chgDayChips[cdi].getAttribute("data-charge-day"), 10);
         var dayOn = Boolean(activeDaySet[chipDay]);
         chgDayChips[cdi].classList.toggle("is-active", dayOn);
-        chgDayChips[cdi].classList.toggle("is-pending", isDaysPending);
+        chgDayChips[cdi].classList.toggle("is-pending", isApplyPending);
         chgDayChips[cdi].setAttribute("aria-pressed", dayOn ? "true" : "false");
+      }
+
+      var chgStartEl = vm.chgStartTime ? root.querySelector('[data-entity-input="' + vm.chgStartTime.id + '"]') : null;
+      if (chgStartEl && root.activeElement !== chgStartEl && !this._pendingKeys.has("input:" + vm.chgStartTime.id)) {
+        if (this._chargeDraftDirty && this._chargeDraft && this._chargeDraft.startTime) {
+          chgStartEl.value = this._chargeDraft.startTime;
+        } else if (vm.chgStartTime.s && !this._dead(vm.chgStartTime.s)) {
+          chgStartEl.value = String(vm.chgStartTime.s.state || "").slice(0, 5);
+        }
       }
 
       var syncInputVal = function (ent, slice5) {
@@ -6537,7 +6901,6 @@
         var nextV = slice5 ? String(ent.s.state || "").slice(0, 5) : String(ent.s.state || "");
         if (!self._dead(ent.s)) el.value = nextV;
       };
-      syncInputVal(vm.chgStartTime, true);
       syncInputVal(vm.quickDepTime, true);
       syncInputVal(vm.depCliMode, false);
       syncInputVal(vm.homePower, false);
@@ -6545,7 +6908,15 @@
       bindDurationChips(vm.quickDepCliDur, "quickDepCliDurText", "quick_departure_preclimate_duration", false);
 
       var chgDurEl = root.querySelector('[data-bind="chgDurText"]');
-      if (chgDurEl && vm.chgDur) chgDurEl.textContent = this._dead(vm.chgDur.s) ? "—" : this._disp(vm.chgDur.s);
+      if (chgDurEl && vm.chgDur) {
+        if (this._dead(vm.chgDur.s) && !this._chargeDraftDirty) {
+          chgDurEl.textContent = "—";
+        } else {
+          var durDispVal = this._chargeDraft ? this._chargeDraft.durationHours : baseDurHours;
+          var durAttrs = (vm.chgDur.s && vm.chgDur.s.attributes) ? vm.chgDur.s.attributes : {};
+          chgDurEl.textContent = formatMetric({ state: String(durDispVal), attributes: durAttrs }, vm.lang);
+        }
+      }
 
       // Departures & Quick Departure
       var carActive = Boolean(vm.carActive);
@@ -6758,9 +7129,7 @@
       }
 
       if (this._optimisticTimer != null &&
-          !this._optimisticChargeWindowMode &&
           !this._optimisticHomePowerAuto &&
-          !this._optimisticChargeDays &&
           !this._optimisticClimateExtras &&
           !this._optimisticQuickClimateExtras) {
         this._clearOptimisticTimer();
