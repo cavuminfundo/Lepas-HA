@@ -28,7 +28,7 @@
 7. Restart Home Assistant.
 
 > [!NOTE]
-> The custom Lovelace card (`custom:lepas-card`) is automatically registered by the integration (`frontend` dependency) and appears directly in Home Assistant's visual dashboard card picker—no manual JavaScript resource configuration is required.
+> The custom Lovelace cards (`custom:lepas-card` and `custom:lepas-summary-card`) are automatically registered by the integration (`frontend` dependency) and appear directly in Home Assistant's visual dashboard card picker—no manual JavaScript resource configuration is required.
 
 ### Option 2: Manual Installation
 
@@ -91,6 +91,32 @@ Before configuring the integration in Home Assistant, make sure you meet the fol
   - **Closures & Lock Auto-Sync**: Remote locks, windows, panoramic sunroof, trunk, horn/lights, and remote start with guarded `A07900` wake-and-retry, automatic closure sync on vehicle lock (`sunroofState`, `sunshadeState`, and 4 windows), and fast passive `CMD_PROBE` (`+25 s`, `+90 s`) realtime settlement.
 - **GPS Location, 12V Battery Guard & Blueprints**: Tracks vehicle location (`device_tracker`) and `binary_sensor.lepas_at_home`, adapts polling to preserve the 12V auxiliary battery, and includes failure-notification blueprints in `blueprints/automation/lepas/` (`failed_command.yaml`, `comando_fallito.yaml`).
 
+## Compact Summary Card (`custom:lepas-summary-card`)
+
+Use `custom:lepas-summary-card` on your main Home Assistant dashboard—either **in tandem** with `custom:lepas-card` (via native popup modal/bottom-sheet or subview navigation) or **standalone**:
+
+```yaml
+# Tandem (default): opens full <lepas-card> in a mobile-friendly bottom-sheet / modal
+type: custom:lepas-summary-card
+color: auto
+theme: dark
+action_mode: popup
+```
+
+```yaml
+# Tandem via Home Assistant subview navigation
+type: custom:lepas-summary-card
+action_mode: navigate
+navigation_path: /lovelace/lepas
+```
+
+```yaml
+# Standalone read-only widget (hides footer CTA)
+type: custom:lepas-summary-card
+action_mode: none
+theme: auto
+```
+
 ## Dashboard Preview (`custom:lepas-card`)
 
 *Synthetic preview renders of `custom:lepas-card` showing the equal-height horizontal 2-column Cockpit view, mobile/compact Security & TPMS blueprint tab, and integrated Statistics modal.*
@@ -134,7 +160,9 @@ To verify the integration, Lovelace card, and code style locally (all tests run 
 - **Lovelace card tests & syntax check** (ensures older Android System WebView compatibility):
   ```bash
   node --test tests/lepas_card.test.mjs
+  node --test tests/lepas_summary_card.test.mjs
   node --check custom_components/lepas/lovelace/lepas-card.js
+  node --check custom_components/lepas/lovelace/lepas-summary-card.js
   ```
 - **Ruff lint & format check** (optional local style check):
   ```bash

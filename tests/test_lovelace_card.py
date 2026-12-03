@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
 import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 LOVELACE_DIR = REPO / "custom_components" / "lepas" / "lovelace"
 CARD_JS = LOVELACE_DIR / "lepas-card.js"
+SUMMARY_CARD_JS = LOVELACE_DIR / "lepas-summary-card.js"
 CARD_TEST_MJS = REPO / "tests" / "lepas_card.test.mjs"
+SUMMARY_CARD_TEST_MJS = REPO / "tests" / "lepas_summary_card.test.mjs"
 
 HERO_PNGS = (
     "lepas-hero.png",
@@ -42,27 +47,25 @@ def _require_node_20() -> str:
 
 
 def test_node_syntax_and_no_top_level_esm_in_card_js() -> None:
-    """Verify node --check passes (CJS parse) and no top-level import/export exists."""
+    """Verify node --check passes (CJS parse) and no top-level import/export exists for all cards."""
     node = _require_node_20()
-    assert CARD_JS.is_file(), f"Missing card file: {CARD_JS}"
+    for card_path in (CARD_JS, SUMMARY_CARD_JS):
+        assert card_path.is_file(), f"Missing card file: {card_path}"
 
-    res = subprocess.run([node, "--check", str(CARD_JS)], capture_output=True, text=True, check=False)
-    assert res.returncode == 0, f"node --check failed:\n{res.stderr}\n{res.stdout}"
+        res = subprocess.run([node, "--check", str(card_path)], capture_output=True, text=True, check=False)
+        assert res.returncode == 0, f"node --check failed for {card_path.name}:\n{res.stderr}\n{res.stdout}"
 
-    source = CARD_JS.read_text(encoding="utf-8")
-    no_comments = re.sub(r"/\*[\s\S]*?\*/", "", source)
-    no_comments = re.sub(r"^\s*//.*$", "", no_comments, flags=re.MULTILINE)
-    assert not re.search(r"^\s*(?:import|export)\b", no_comments, flags=re.MULTILINE), (
-        "lepas-card.js must have zero top-level import/export statements so node --check passes."
-    )
+        source = card_path.read_text(encoding="utf-8")
+        no_comments = re.sub(r"/\*[\s\S]*?\*/", "", source)
+        no_comments = re.sub(r"^\s*//.*$", "", no_comments, flags=re.MULTILINE)
+        assert not re.search(r"^\s*(?:import|export)\b", no_comments, flags=re.MULTILINE), (
+            f"{card_path.name} must have zero top-level import/export statements so node --check passes."
+        )
 
 
 def test_no_optional_chaining_or_nullish_coalescing_ci_guard() -> None:
-    """Enforce exact .github/workflows/card.yml rule and zero occurrences anywhere in lepas-card.js."""
+    """Enforce exact .github/workflows/card.yml rule and zero occurrences anywhere in both cards."""
     node = _require_node_20()
-    source = CARD_JS.read_text(encoding="utf-8")
-
-    # Exact CI workflow check
     ci_script = """
       const fs = require("fs");
       const f = process.argv[1];
@@ -72,14 +75,16 @@ def test_no_optional_chaining_or_nullish_coalescing_ci_guard() -> None:
       const m = code.match(/\\?\\.[A-Za-z0-9_$([]|\\?\\?/);
       if (m) { console.error(m[0]); process.exit(1); }
     """
-    res = subprocess.run([node, "-e", ci_script, str(CARD_JS)], capture_output=True, text=True, check=False)
-    assert res.returncode == 0, (
-        f"Optional chaining / nullish coalescing found by card.yml CI guard: {res.stderr.strip()}"
-    )
+    for card_path in (CARD_JS, SUMMARY_CARD_JS):
+        source = card_path.read_text(encoding="utf-8")
+        res = subprocess.run([node, "-e", ci_script, str(card_path)], capture_output=True, text=True, check=False)
+        assert res.returncode == 0, (
+            f"Optional chaining / nullish coalescing found by card.yml CI guard in {card_path.name}: {res.stderr.strip()}"
+        )
 
-    # Strict check anywhere in file (including comments, strings, regexes)
-    assert "?." not in source, "Token '?.' must not appear anywhere in lepas-card.js"
-    assert "??" not in source, "Token '??' must not appear anywhere in lepas-card.js"
+        # Strict check anywhere in file (including comments, strings, regexes)
+        assert "?." not in source, f"Token '?.' must not appear anywhere in {card_path.name}"
+        assert "??" not in source, f"Token '??' must not appear anywhere in {card_path.name}"
 
 
 def test_lepas_card_node_unit_suite() -> None:
@@ -98,6 +103,100 @@ def test_lepas_card_node_unit_suite() -> None:
         f"node --test {CARD_TEST_MJS.name} failed (exit {res.returncode}):\n"
         f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
     )
+
+
+def test_lepas_summary_card_node_unit_suite() -> None:
+    """Execute the Node 20+ DOM unit & behavior test suite for LepasSummaryCard and its editor."""
+    node = _require_node_20()
+    assert SUMMARY_CARD_TEST_MJS.is_file(), f"Missing JS test file: {SUMMARY_CARD_TEST_MJS}"
+
+    res = subprocess.run(
+        [node, "--test", str(SUMMARY_CARD_TEST_MJS)],
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, (
+        f"node --test {SUMMARY_CARD_TEST_MJS.name} failed (exit {res.returncode}):\n"
+        f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+    )
+
+
+def test_async_register_card_registers_both_lovelace_cards(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify _async_register_card registers static paths and both Lovelace card URLs."""
+    import homeassistant.components.frontend as ha_frontend
+    import homeassistant.loader as ha_loader
+
+    from custom_components.lepas import _async_register_card
+
+    manifest = json.loads((REPO / "custom_components" / "lepas" / "manifest.json").read_text(encoding="utf-8"))
+    version = manifest["version"]
+
+    added_urls: list[tuple[object, str]] = []
+    monkeypatch.setattr(ha_frontend, "add_extra_js_url", lambda hass, url: added_urls.append((hass, url)))
+    monkeypatch.setattr(
+        ha_loader,
+        "async_get_integration",
+        AsyncMock(return_value=SimpleNamespace(version=version)),
+    )
+
+    static_mock = AsyncMock()
+    fake_hass = SimpleNamespace(data={}, http=SimpleNamespace(async_register_static_paths=static_mock))
+
+    asyncio.run(_async_register_card(fake_hass))
+
+    assert static_mock.await_count == 1
+    assert fake_hass.data["lepas_card"] is True
+    assert added_urls == [
+        (fake_hass, f"/lepas_card/lepas-card.js?v={version}"),
+        (fake_hass, f"/lepas_card/lepas-summary-card.js?v={version}"),
+    ]
+
+    asyncio.run(_async_register_card(fake_hass))
+    assert len(added_urls) == 2
+
+
+def test_summary_card_version_design_tokens_and_antibodies() -> None:
+    """Verify cache-busting query, AB-LEP-008, CSS containment, and Matte Titanium tokens on summary card."""
+    source = SUMMARY_CARD_JS.read_text(encoding="utf-8")
+    manifest = json.loads((REPO / "custom_components" / "lepas" / "manifest.json").read_text(encoding="utf-8"))
+    version = manifest["version"]
+
+    assert re.search(rf"\?v={re.escape(version)}\b", source), (
+        f"Expected ?v={version} cache-busting query in lepas-summary-card.js"
+    )
+    assert re.search(r"\?v=\d+\.\d+\.\d+\b", source), "Expected semver ?v=X.Y.Z query in lepas-summary-card.js"
+    assert not re.search(r"customCards\.push\(\{[^}]*type:\s*[\"']custom:", source), (
+        "AB-LEP-008 violation: window.customCards entry must not use 'custom:' prefix"
+    )
+    assert 'type: "lepas-summary-card"' in source, (
+        "window.customCards must register type: 'lepas-summary-card' (no custom: prefix)"
+    )
+    assert ":host-context" not in source, "lepas-summary-card.js must NOT use :host-context()"
+    assert "container-type: inline-size" in source, (
+        "lepas-summary-card.js must declare container-type: inline-size"
+    )
+
+    source_upper = source.upper()
+    assert "#00D2FF" not in source_upper, "lepas-summary-card.js must NOT contain neon cyan #00D2FF"
+    for token in (
+        "#111317",
+        "#181B20",
+        "#21252C",
+        "#F3F4F6",
+        "#9CA3AF",
+        "#34D399",
+        "#60A5FA",
+        "#F59E0B",
+        "#EF4444",
+    ):
+        assert token.upper() in source_upper, f"Missing Matte Titanium token {token} in lepas-summary-card.js"
+
+    assert 'closedby="any"' in source
+    assert "showModal()" in source
+    assert 'role="dialog"' not in source
+    assert "aria-modal" not in source
 
 
 def test_hero_png_assets_exist_valid_and_tracked() -> None:

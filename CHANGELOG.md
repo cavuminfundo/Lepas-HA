@@ -16,6 +16,22 @@ dell'integrazione: aggiorna da **HACS → Lepas Connect → Aggiorna**.
 
 ## [Non rilasciato]
 
+## v1.38.0 — 2026-12-03
+
+### 🇬🇧 English
+
+- **Compact Summary Lovelace Card (`custom:lepas-summary-card`)**:
+  - Added a new standalone, mobile-responsive summary card (`lepas-summary-card.js`) with a showroom-style vehicle render synced to `color`, circular SoC battery ring, live status pill, and clean 2-block PHEV/BEV metrics (`Total Range` + `EV / Fuel` sub-line and `Odometer`).
+  - Supports **tandem mode** (`action_mode: popup` by default, opening `<lepas-card>` inside a native `<dialog>` modal/bottom-sheet with `overscroll-behavior: contain` and Android back-gesture support, or `action_mode: navigate` to a dedicated Home Assistant subview) and **standalone mode** (`action_mode: none`).
+  - Supports `dark` (default showroom), `light`, and `auto` themes, container queries (`@container`) for narrow columns and mobile screens, plus a built-in visual editor (`lepas-summary-card-editor`) and `it` / `en` / `nl` localization.
+
+### 🇮🇹 Italiano
+
+- **Nuova Card Riassuntiva Compatta (`custom:lepas-summary-card`)**:
+  - Aggiunta una nuova card Lovelace compatta e responsive (`lepas-summary-card.js`) con render showroom sincronizzato su `color`, anello circolare SoC batteria, pill di stato vivo e 2 blocchi metrici PHEV/BEV (`Autonomia` totale + riga `EV / Benzina` e `Contachilometri`).
+  - Supporta sia l'**uso in tandem** con `custom:lepas-card` (`action_mode: popup` predefinito che apre `<lepas-card>` in un `<dialog>` nativo bottom-sheet su mobile e modale su desktop, oppure `action_mode: navigate` verso una subview dedicata), sia l'**uso separato** (`action_mode: none`).
+  - Include temi `dark` (showroom predefinito), `light` e `auto`, `@container` queries per mobile e colonne strette, editor visuale integrato (`lepas-summary-card-editor`) e traduzioni `it` / `en` / `nl`.
+
 ## v1.37.0 — 2026-12-03
 
 ### 🇬🇧 English

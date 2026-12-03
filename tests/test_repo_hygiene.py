@@ -123,6 +123,7 @@ def test_il_package_pubblicabile_e_completo(tracciati):
         "custom_components/lepas/translations/it.json",
         "custom_components/lepas/translations/en.json",
         "custom_components/lepas/lovelace/lepas-card.js",
+        "custom_components/lepas/lovelace/lepas-summary-card.js",
         "custom_components/lepas/lovelace/lepas-hero.png",
         "custom_components/lepas/brand/icon.png",
         "hacs.json", "README.md", "LICENSE", "CHANGELOG.md",
@@ -185,6 +186,12 @@ def test_versione_sincronizzata_e_changelog_lepas():
         f"Versione {versione} non sincronizzata in lepas-card.js"
     )
 
+    with open(f"{REPO}/custom_components/lepas/lovelace/lepas-summary-card.js", encoding="utf-8") as fh:
+        summary_card_js = fh.read()
+    assert f"?v={versione}" in summary_card_js, (
+        f"Versione {versione} non sincronizzata in lepas-summary-card.js"
+    )
+
     with open(f"{REPO}/CHANGELOG.md", encoding="utf-8") as fh:
         changelog = fh.read()
 
@@ -212,7 +219,7 @@ def test_versione_sincronizzata_e_changelog_lepas():
 
     with open(f"{REPO}/.agents/AGENTS.md", encoding="utf-8") as fh:
         agents_md = fh.read()
-    for doc in ("CHANGELOG.md", "manifest.json", "pyproject.toml", "lepas-card.js"):
+    for doc in ("CHANGELOG.md", "manifest.json", "pyproject.toml", "lepas-card.js", "lepas-summary-card.js"):
         assert doc in agents_md, (
             f"Regola di release/versionamento in .agents/AGENTS.md non menziona {doc}"
         )

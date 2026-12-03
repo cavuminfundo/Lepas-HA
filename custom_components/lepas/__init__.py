@@ -77,10 +77,11 @@ _DISABLE_DEPARTURE_SCHEMA = vol.Schema(
 
 _CARD_PATH = f"/{DOMAIN}_card"
 _CARD_URL = f"{_CARD_PATH}/lepas-card.js"
+_SUMMARY_CARD_URL = f"{_CARD_PATH}/lepas-summary-card.js"
 
 
 async def _async_register_card(hass: HomeAssistant) -> None:
-    """Serve e auto-carica la card Lovelace, UNA volta per istanza di Home Assistant.
+    """Serve e auto-carica le card Lovelace, UNA volta per istanza di Home Assistant.
 
     Guardato con `hass.data[f"{DOMAIN}_card"]` perché con due veicoli configurati
     `async_setup_entry` gira due volte, e registrare lo stesso static path / URL JS due volte
@@ -105,6 +106,10 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         except Exception:  # noqa: BLE001
             version = ""
         add_extra_js_url(hass, f"{_CARD_URL}?v={version}" if version else _CARD_URL)
+        add_extra_js_url(
+            hass,
+            f"{_SUMMARY_CARD_URL}?v={version}" if version else _SUMMARY_CARD_URL,
+        )
     except Exception:  # noqa: BLE001 — frontend non caricato (headless) → card usabile a mano
         pass
     hass.data[f"{DOMAIN}_card"] = True
