@@ -54,10 +54,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
         add([LepasClimate(coord)])
 
 
+_HAS_NATIVE_TEMP_API = hasattr(ClimateEntity, "native_temperature_unit") and hasattr(
+    ClimateEntity, "native_target_temperature"
+)
+
+
 class LepasClimate(LepasEntity, ClimateEntity, RestoreEntity):
     """Clima dell'auto: ON (HEAT_COOL) al setpoint scelto / OFF, via airControl."""
 
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    if _HAS_NATIVE_TEMP_API:
+        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    else:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT_COOL]
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
@@ -130,9 +138,17 @@ class LepasClimate(LepasEntity, ClimateEntity, RestoreEntity):
             self._target = rt_temp
             self.coordinator.climate_target_temp = rt_temp
 
-    @property
-    def target_temperature(self) -> float:
-        return self._target
+    if _HAS_NATIVE_TEMP_API:
+
+        @property
+        def native_target_temperature(self) -> float:
+            return self._target
+
+    else:
+
+        @property
+        def target_temperature(self) -> float:
+            return self._target
 
     @property
     def hvac_mode(self) -> HVACMode:

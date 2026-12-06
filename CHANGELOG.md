@@ -16,6 +16,18 @@ dell'integrazione: aggiorna da **HACS → Lepas Connect → Aggiorna**.
 
 ## [Non rilasciato]
 
+## v1.38.2 — 2026-12-06
+
+### 🇬🇧 English
+
+- **Home Assistant Core 2027.11 Climate Compatibility (`climate.py`)**:
+  - Migrated `LepasClimate` from deprecated `_attr_temperature_unit` and `target_temperature` to **`_attr_native_temperature_unit`** and **`native_target_temperature`** on Home Assistant Core `>= 2026.11`, while preserving backward compatibility on older Home Assistant versions (`< 2026.11`) and adding dedicated TDD coverage (`tests/test_climate_native_temp.py`).
+
+### 🇮🇹 Italiano
+
+- **Compatibilità Clima Home Assistant Core 2027.11 (`climate.py`)**:
+  - Migrato `LepasClimate` dalle proprietà deprecate `_attr_temperature_unit` e `target_temperature` a **`_attr_native_temperature_unit`** e **`native_target_temperature`** su Home Assistant Core `>= 2026.11`, mantenendo la retrocompatibilità con le versioni precedenti (`< 2026.11`) e aggiungendo test TDD dedicati (`tests/test_climate_native_temp.py`).
+
 ## v1.38.1 — 2026-12-03
 
 ### 🇬🇧 English

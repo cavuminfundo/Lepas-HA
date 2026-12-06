@@ -11,7 +11,7 @@
  *   - No top-level ES module import/export (passes CJS syntax checks and HA module loading)
  */
 (function () {
-  var CARD_VERSION = "1.38.1";
+  var CARD_VERSION = "1.38.2";
   var _socGradSeq = 0;
   var VALID_COLORS = ["grey", "teal", "violet", "black", "white"];
   var VALID_LAYOUTS = ["auto", "compact", "cockpit"];
@@ -96,13 +96,13 @@
   };
 
   var HERO_IMAGES = {
-    grey: "/lepas_card/lepas-hero-grey.png?v=1.38.1",
-    teal: "/lepas_card/lepas-hero-teal.png?v=1.38.1",
-    violet: "/lepas_card/lepas-hero-violet.png?v=1.38.1",
-    black: "/lepas_card/lepas-hero-black.png?v=1.38.1",
-    white: "/lepas_card/lepas-hero-white.png?v=1.38.1",
+    grey: "/lepas_card/lepas-hero-grey.png?v=1.38.2",
+    teal: "/lepas_card/lepas-hero-teal.png?v=1.38.2",
+    violet: "/lepas_card/lepas-hero-violet.png?v=1.38.2",
+    black: "/lepas_card/lepas-hero-black.png?v=1.38.2",
+    white: "/lepas_card/lepas-hero-white.png?v=1.38.2",
   };
-  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.38.1";
+  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.38.2";
 
   var CONFIRM_ACTIONS = Object.freeze({
     wake_car: true,

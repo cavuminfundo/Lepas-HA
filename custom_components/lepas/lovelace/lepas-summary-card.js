@@ -1,5 +1,5 @@
 /*
- * Lepas vehicle summary card — Matte Titanium OEM showroom edition (Lepas Connect v1.38.1).
+ * Lepas vehicle summary card — Matte Titanium OEM showroom edition (Lepas Connect v1.38.2).
  *
  * Compact status and range summary card with native top-layer <dialog> popup
  * lazy-mounting <lepas-card>, safe navigation mode, or standalone display mode.
@@ -9,7 +9,7 @@
  *   - Zero top-level module syntax (passes CJS syntax checks and HA extra JS loading)
  */
 (function () {
-  var CARD_VERSION = "1.38.1";
+  var CARD_VERSION = "1.38.2";
   var _gradSeq = 0;
   var _popupSeq = 0;
   var _cardLoadPromise = null;
@@ -59,14 +59,14 @@
   };
 
   var HERO_IMAGES = {
-    grey: "/lepas_card/lepas-hero-grey.png?v=1.38.1",
-    teal: "/lepas_card/lepas-hero-teal.png?v=1.38.1",
-    violet: "/lepas_card/lepas-hero-violet.png?v=1.38.1",
-    black: "/lepas_card/lepas-hero-black.png?v=1.38.1",
-    white: "/lepas_card/lepas-hero-white.png?v=1.38.1",
+    grey: "/lepas_card/lepas-hero-grey.png?v=1.38.2",
+    teal: "/lepas_card/lepas-hero-teal.png?v=1.38.2",
+    violet: "/lepas_card/lepas-hero-violet.png?v=1.38.2",
+    black: "/lepas_card/lepas-hero-black.png?v=1.38.2",
+    white: "/lepas_card/lepas-hero-white.png?v=1.38.2",
   };
-  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.38.1";
-  var FULL_CARD_SCRIPT_URL = "/lepas_card/lepas-card.js?v=1.38.1";
+  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.38.2";
+  var FULL_CARD_SCRIPT_URL = "/lepas_card/lepas-card.js?v=1.38.2";
   var CARD_LOAD_TIMEOUT_MS = 10000;
   var RING_CIRCUMFERENCE = 175.93;
 
