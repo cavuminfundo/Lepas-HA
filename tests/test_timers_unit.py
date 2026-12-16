@@ -97,8 +97,10 @@ def test_il_gruppo_poll_copre_ogni_timer_che_contatta_il_cloud():
     #                    Spegnerlo col poll rimetterebbe il flag nella condizione in cui restava
     #                    acceso per sempre, e il pulsante «Sveglia auto» tornerebbe inutilizzabile;
     #   DEPARTURE_TICK → programmatore locale partenze/ricarica: deve continuare a funzionare
-    #                    anche con l'interruttore «Aggiornamento automatico» su OFF.
-    senza_contatto = {KEEPALIVE, timers.AWAKE, timers.DEPARTURE_TICK}
+    #                    anche con l'interruttore «Aggiornamento automatico» su OFF;
+    #   RECALL_CHECK   → controllo periodico richiami sul portale pubblico (1x/24h): non contatta
+    #                    mai il cloud Chery né sveglia l'auto, governato da switch.lepas_recall_check.
+    senza_contatto = {KEEPALIVE, timers.AWAKE, timers.DEPARTURE_TICK, timers.RECALL_CHECK}
     tutti = {v for k, v in vars(timers).items()
              if k.isupper() and isinstance(v, str) and not k.startswith("_")}
     fuori_gruppo = tutti - set(GRUPPO_POLL)

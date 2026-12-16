@@ -203,6 +203,12 @@
       },
       "sunroof_blind": {
         "name": "Tendina tetto"
+      },
+      "recalls_pending": {
+        "name": "Richiami ufficiali"
+      },
+      "service_due": {
+        "name": "Tagliando in scadenza"
       }
     },
     "button": {
@@ -256,6 +262,12 @@
       },
       "reset_charging_from_start": {
         "name": "Azzera energia ricarica (da inizio)"
+      },
+      "check_recalls": {
+        "name": "Verifica richiami"
+      },
+      "record_service": {
+        "name": "Registra tagliando effettuato"
       }
     },
     "climate": {
@@ -498,6 +510,15 @@
       },
       "charging_energy_from_start": {
         "name": "Energia ricarica (da inizio)"
+      },
+      "recalls_count": {
+        "name": "Numero richiami"
+      },
+      "service_remaining_km": {
+        "name": "Km al prossimo tagliando"
+      },
+      "service_remaining_days": {
+        "name": "Giorni al prossimo tagliando"
       }
     },
     "switch": {
@@ -593,6 +614,9 @@
       },
       "sync_battery_heat_to_departure": {
         "name": "Allinea batteria alla partenza"
+      },
+      "recall_check": {
+        "name": "Controllo automatico richiami"
       }
     },
     "time": {
@@ -718,6 +742,44 @@
         "sync_to_departure": {
           "name": "Allinea alla partenza",
           "description": "Allinea automaticamente il preriscaldamento batteria a 30 minuti prima della prossima partenza programmata."
+        }
+      }
+    },
+    "update_maintenance": {
+      "name": "Aggiorna manutenzione",
+      "description": "Aggiorna i parametri del tagliando programmato e i chilometri o la data dell'ultimo tagliando effettuato per un veicolo Lepas.",
+      "fields": {
+        "entry_id": {
+          "name": "Veicolo",
+          "description": "ID della config entry del veicolo (opzionale se è configurato un solo veicolo o se viene fornito entity_id)."
+        },
+        "entity_id": {
+          "name": "Entità veicolo",
+          "description": "Qualsiasi entity_id Lepas appartenente al veicolo di destinazione (alternativa a entry_id)."
+        },
+        "last_service_km": {
+          "name": "Chilometraggio ultimo tagliando (km)",
+          "description": "Lettura dell'odometro all'ultimo tagliando effettuato (0–2000000 km)."
+        },
+        "last_service_date": {
+          "name": "Data ultimo tagliando",
+          "description": "Data dell'ultimo tagliando effettuato in formato YYYY-MM-DD, oppure stringa vuota per rimuoverla."
+        },
+        "interval_km": {
+          "name": "Intervallo tagliando (km)",
+          "description": "Intervallo chilometrico tra tagliandi programmati (1000–100000 km)."
+        },
+        "interval_months": {
+          "name": "Intervallo tagliando (mesi)",
+          "description": "Intervallo temporale tra tagliandi programmati (1–60 mesi)."
+        },
+        "warn_km": {
+          "name": "Soglia avviso chilometri (km)",
+          "description": "Chilometri residui sotto i quali il tagliando viene segnalato in scadenza (0–10000 km, inferiore a interval_km)."
+        },
+        "warn_days": {
+          "name": "Soglia avviso giorni",
+          "description": "Giorni residui sotto i quali il tagliando viene segnalato in scadenza (0–180 giorni, inferiore a interval_months * 31)."
         }
       }
     }

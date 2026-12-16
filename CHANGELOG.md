@@ -16,6 +16,22 @@ dell'integrazione: aggiorna da **HACS → Lepas Connect → Aggiorna**.
 
 ## [Non rilasciato]
 
+## v1.39.0 — 2026-12-16
+
+### 🇬🇧 English
+
+- **Maintenance, Scheduled Service Reminder & Official VIN Recall Check (`core/recalls.py`, `maintenance.py`, `coordinator.py`, `lepas-card.js`)**:
+  - Added official **VIN recall & dealer technical update checking** via the Lepas Italia public REST endpoint (`lepasautoitalia.com/controlla-veicolo/`), polling once every 24h without waking the vehicle or touching the Chery cloud session (enabled by default for Italian setups, toggleable via `switch.lepas_recall_check`, with on-demand `button.lepas_check_recalls` protected by a 5-minute cooldown, 6-hour rate-limit backoff, `allow_redirects=False`, 64 KB response cap, and strict VIN redaction across logs and diagnostics).
+  - Added a local persistent **km + time scheduled service tracker** (`Store`-backed, defaults **15,000 km / 12 months** with **1,000 km / 30 days** pre-alerts and automatic midnight countdown updates), exposing 8 canonical entities (`binary_sensor.lepas_recalls_pending`, `sensor.lepas_recalls_count`, `switch.lepas_recall_check`, `button.lepas_check_recalls`, `binary_sensor.lepas_service_due`, `sensor.lepas_service_remaining_km`, `sensor.lepas_service_remaining_days`, `button.lepas_record_service`) plus the `lepas.update_maintenance` service (supporting both `entry_id` and multi-vehicle `entity_id`) and `it` / `en` / `nl` translations.
+  - Added a dedicated **Maintenance modal (`maintDialog`)** and clickable hero warning chips (`warnsRow`) in `lepas-card.js` with recall details, verified `https://` portal link, km/time progress bars, confirmation dialog before recording a completed service, and an inline settings form (ES2019 compliant, `it` / `en` / `nl` localized, never blocked by `car_in_use`).
+
+### 🇮🇹 Italiano
+
+- **Manutenzione, Promemoria Tagliando e Verifica Richiami Ufficiali via VIN (`core/recalls.py`, `maintenance.py`, `coordinator.py`, `lepas-card.js`)**:
+  - Aggiunta la **verifica automatica e manuale di richiami e aggiornamenti officina via VIN** sul portale ufficiale Lepas Italia (`lepasautoitalia.com/controlla-veicolo/`), con controllo giornaliero che non sveglia mai l'auto né tocca la sessione cloud Chery (attiva di default per l'Italia e commutabile con `switch.lepas_recall_check`, verifica manuale `button.lepas_check_recalls` con pausa anti-spam di 5 minuti, backoff automatico di 6 ore su `rate_limited`, blocco redirect HTTP, limite risposta 64 KB e oscuramento totale del VIN da log e diagnostica).
+  - Aggiunto il **promemoria tagliando programmato km + tempo** persistito in Home Assistant (default **15.000 km / 12 mesi**, preavviso **1.000 km / 30 giorni** e aggiornamento automatico a mezzanotte), con **8 nuove entità** (`binary_sensor.lepas_recalls_pending`, `sensor.lepas_recalls_count`, `switch.lepas_recall_check`, `button.lepas_check_recalls`, `binary_sensor.lepas_service_due`, `sensor.lepas_service_remaining_km`, `sensor.lepas_service_remaining_days`, `button.lepas_record_service`), il servizio `lepas.update_maintenance` (anche multi-veicolo tramite `entity_id`) e traduzioni `it` / `en` / `nl`.
+  - Aggiunta in `lepas-card.js` la **finestra dedicata Manutenzione** (icona chiave inglese nell'intestazione e badge cliccabili sotto l'auto per richiami o tagliando in scadenza/scaduto) con stato richiami, link `https://` al portale ufficiale, barre di avanzamento km/giorni, conferma prima del reset *"Segna tagliando effettuato"* e pannello impostazioni inline (ES2019, `it` / `en` / `nl`, sempre accessibile anche durante la marcia).
+
 ## v1.38.2 — 2026-12-06
 
 ### 🇬🇧 English

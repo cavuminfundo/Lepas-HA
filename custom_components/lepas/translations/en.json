@@ -203,6 +203,12 @@
       },
       "sunroof_blind": {
         "name": "Sunroof blind"
+      },
+      "recalls_pending": {
+        "name": "Official recalls"
+      },
+      "service_due": {
+        "name": "Service due"
       }
     },
     "button": {
@@ -256,6 +262,12 @@
       },
       "reset_charging_from_start": {
         "name": "Reset charging energy (from start)"
+      },
+      "check_recalls": {
+        "name": "Check recalls now"
+      },
+      "record_service": {
+        "name": "Record service completed"
       }
     },
     "climate": {
@@ -498,6 +510,15 @@
       },
       "charging_energy_from_start": {
         "name": "Charging energy (from start)"
+      },
+      "recalls_count": {
+        "name": "Open recalls count"
+      },
+      "service_remaining_km": {
+        "name": "Service remaining distance"
+      },
+      "service_remaining_days": {
+        "name": "Service remaining days"
       }
     },
     "switch": {
@@ -593,6 +614,9 @@
       },
       "sync_battery_heat_to_departure": {
         "name": "Sync battery heat to departure"
+      },
+      "recall_check": {
+        "name": "Automatic recall check"
       }
     },
     "time": {
@@ -718,6 +742,44 @@
         "sync_to_departure": {
           "name": "Sync to departure",
           "description": "Automatically align battery preheating to 30 minutes before the next scheduled departure."
+        }
+      }
+    },
+    "update_maintenance": {
+      "name": "Update maintenance",
+      "description": "Update scheduled service parameters and last completed service mileage or date for a Lepas vehicle.",
+      "fields": {
+        "entry_id": {
+          "name": "Vehicle entry",
+          "description": "Config entry ID of the vehicle (optional when only one vehicle is configured or when entity_id is provided)."
+        },
+        "entity_id": {
+          "name": "Vehicle entity",
+          "description": "Any Lepas entity ID belonging to the target vehicle (alternative to entry_id)."
+        },
+        "last_service_km": {
+          "name": "Last service mileage (km)",
+          "description": "Odometer reading at the last completed service (0–2000000 km)."
+        },
+        "last_service_date": {
+          "name": "Last service date",
+          "description": "Date of the last completed service in YYYY-MM-DD format, or empty string to clear it."
+        },
+        "interval_km": {
+          "name": "Service interval (km)",
+          "description": "Distance interval between scheduled services (1000–100000 km)."
+        },
+        "interval_months": {
+          "name": "Service interval (months)",
+          "description": "Time interval between scheduled services (1–60 months)."
+        },
+        "warn_km": {
+          "name": "Distance warning threshold (km)",
+          "description": "Remaining distance threshold below which service is marked due soon (0–10000 km, less than interval_km)."
+        },
+        "warn_days": {
+          "name": "Days warning threshold",
+          "description": "Remaining days threshold below which service is marked due soon (0–180 days, less than interval_months * 31)."
         }
       }
     }

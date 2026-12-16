@@ -7999,5 +7999,614 @@ test("lepas-card.js enforces strict ES2019 syntax without optional chaining or n
   assert.equal(/\?\?/.test(cardSrc), false, "lepas-card.js must not use nullish coalescing (??)");
 });
 
+function makeMaintHass(overrides = {}, lang = "it", prefix = "lepas_") {
+  const p = prefix;
+  const maintStates = {};
+  maintStates[`binary_sensor.${p}recalls_pending`] = makeState(`binary_sensor.${p}recalls_pending`, "off", {
+    count: 0,
+    duration: null,
+    upgrades: [],
+    last_checked: "2026-12-16T18:30:00+00:00",
+    check_status: "ok",
+    provider_country: "IT",
+    portal_url: "https://www.lepasautoitalia.com/controlla-veicolo/",
+  });
+  maintStates[`sensor.${p}recalls_count`] = makeState(`sensor.${p}recalls_count`, "0", {
+    duration: null,
+    upgrades: [],
+    last_ok_at: "2026-12-16T18:30:00+00:00",
+    last_attempt_at: "2026-12-16T18:30:00+00:00",
+    check_status: "ok",
+    error_code: null,
+    provider_country: "IT",
+    portal_url: "https://www.lepasautoitalia.com/controlla-veicolo/",
+    recall_enabled: true,
+  });
+  maintStates[`switch.${p}recall_check`] = makeState(`switch.${p}recall_check`, "on", {
+    provider_country: "IT",
+    default_enabled: true,
+  });
+  maintStates[`button.${p}check_recalls`] = makeState(`button.${p}check_recalls`, "unknown");
+  maintStates[`binary_sensor.${p}service_due`] = makeState(`binary_sensor.${p}service_due`, "off", {
+    status: "ok",
+    due_reason: null,
+    km_remaining: 2550,
+    days_remaining: 180,
+  });
+  maintStates[`sensor.${p}service_remaining_km`] = makeState(`sensor.${p}service_remaining_km`, "2550", {
+    unit_of_measurement: "km",
+    status: "ok",
+    due_reason: null,
+    next_service_km: 15000,
+    last_service_km: 0,
+    interval_km: 15000,
+    warn_km: 1000,
+    km_progress_pct: 83.0,
+    days_remaining: 180,
+    next_service_date: "2027-06-15",
+    last_service_date: "2026-06-15",
+    interval_months: 12,
+    warn_days: 30,
+    days_progress_pct: 50.5,
+  });
+  maintStates[`sensor.${p}service_remaining_days`] = makeState(`sensor.${p}service_remaining_days`, "180", {
+    unit_of_measurement: "d",
+    status: "ok",
+    next_service_date: "2027-06-15",
+    last_service_date: "2026-06-15",
+    interval_months: 12,
+    warn_days: 30,
+  });
+  maintStates[`button.${p}record_service`] = makeState(`button.${p}record_service`, "unknown");
+  return makeFullHass(Object.assign(maintStates, overrides), lang);
+}
+
+test("Maintenance header button, status dots, mutual exclusion with statsDialog, close-maint guard, Esc/backdrop/rebuild", () => {
+  // Absent when no maintenance entities exist
+  const baseCard = createCard({}, makeFullHass({}, "it"));
+  assert.equal(baseCard.shadowRoot.querySelector('[data-bind="maintBtn"]'), null);
+  assert.equal(baseCard.shadowRoot.querySelector('[data-bind="maintDialog"]'), null);
+  baseCard.disconnectedCallback();
+
+  // Present with maintenance entities; DOM stacking order: statsDialog -> maintDialog -> confirmDialog
+  const hassOk = makeMaintHass({}, "it");
+  const card = createCard({}, hassOk);
+  const root = card.shadowRoot;
+  const dialogs = root.querySelectorAll("dialog");
+  assert.equal(dialogs.length, 3);
+  assert.equal(dialogs[0].getAttribute("data-bind"), "statsDialog");
+  assert.equal(dialogs[1].getAttribute("data-bind"), "maintDialog");
+  assert.equal(dialogs[2].getAttribute("data-bind"), "confirmDialog");
+
+  const maintBtn = root.querySelector('button.stats-btn.maint-btn[data-action-id="open_maintenance"][data-bind="maintBtn"]');
+  const statsBtn = root.querySelector('button.stats-btn[data-action-id="open_stats"]');
+  const maintDlg = dialogs[1];
+  const statsDlg = dialogs[0];
+  const dot = root.querySelector('[data-bind="maintBtnDot"]');
+  assert.ok(maintBtn && statsBtn && maintDlg && dot);
+  assert.ok(maintBtn.querySelector("svg"));
+  assert.equal(dot.classList.contains("hidden"), true);
+  assert.equal(dot.classList.contains("is-alert"), false);
+  assert.equal(dot.classList.contains("is-warn"), false);
+
+  // Service due_soon -> amber .is-warn dot
+  card.hass = makeMaintHass({
+    "binary_sensor.lepas_service_due": makeState("binary_sensor.lepas_service_due", "on", {
+      status: "due_soon",
+      due_reason: "km",
+      km_remaining: 850,
+      days_remaining: 180,
+    }),
+    "sensor.lepas_service_remaining_km": makeState("sensor.lepas_service_remaining_km", "850", {
+      unit_of_measurement: "km",
+      status: "due_soon",
+      due_reason: "km",
+      next_service_km: 15000,
+      last_service_km: 0,
+      interval_km: 15000,
+      warn_km: 1000,
+      km_progress_pct: 94.3,
+      days_remaining: 180,
+      next_service_date: "2027-06-15",
+      last_service_date: "2026-06-15",
+      interval_months: 12,
+      warn_days: 30,
+      days_progress_pct: 50.5,
+    }),
+  }, "it");
+  assert.equal(dot.classList.contains("hidden"), false);
+  assert.equal(dot.classList.contains("is-warn"), true);
+  assert.equal(dot.classList.contains("is-alert"), false);
+
+  // Recalls pending or service overdue -> red .is-alert dot
+  card.hass = makeMaintHass({
+    "binary_sensor.lepas_recalls_pending": makeState("binary_sensor.lepas_recalls_pending", "on", { count: 1 }),
+  }, "it");
+  assert.equal(dot.classList.contains("is-alert"), true);
+  assert.equal(dot.classList.contains("is-warn"), false);
+
+  // Mutual exclusion: opening maintDialog closes statsDialog and vice-versa
+  statsBtn.click();
+  assert.equal(statsDlg.open, true);
+  assert.equal(maintDlg.open, false);
+  maintBtn.click();
+  assert.equal(maintDlg.open, true);
+  assert.equal(statsDlg.open, false);
+  statsBtn.click();
+  assert.equal(statsDlg.open, true);
+  assert.equal(maintDlg.open, false);
+  maintBtn.click();
+  assert.equal(maintDlg.open, true);
+
+  // close-maint guard: blocked if confirmDialog is open or inFlight, and does NOT call _dialogCtrl.close
+  let ctrlCloseCalls = 0;
+  const origCtrlClose = card._dialogCtrl.close.bind(card._dialogCtrl);
+  card._dialogCtrl.close = (...args) => {
+    ctrlCloseCalls += 1;
+    return origCtrlClose(...args);
+  };
+  root.querySelector('[data-bind="maintRecordBtn"]').click();
+  assert.equal(dialogs[2].open, true, "confirmDialog must open on top of maintDialog");
+  root.querySelector('[data-dialog-action="close-maint"]').click();
+  assert.equal(maintDlg.open, true, "close-maint must not close maintDialog while confirmDialog is open");
+  assert.equal(ctrlCloseCalls, 0, "close-maint must never fall through to _dialogCtrl.close");
+  root.querySelector('[data-dialog-action="cancel"]').click();
+  assert.equal(dialogs[2].open, false);
+  ctrlCloseCalls = 0;
+
+  // close-maint button closes maintDialog when confirmDialog is closed
+  root.querySelector('[data-dialog-action="close-maint"]').click();
+  assert.equal(maintDlg.open, false);
+  assert.equal(ctrlCloseCalls, 0);
+
+  // Escape ('cancel') + drag-safe backdrop click
+  maintBtn.click();
+  assert.equal(maintDlg.open, true);
+  const escEv = new MiniEvent("cancel", { cancelable: true });
+  maintDlg.dispatchEvent(escEv);
+  assert.equal(escEv.defaultPrevented, true);
+  assert.equal(maintDlg.open, false);
+
+  maintBtn.click();
+  maintDlg.dispatchEvent(new MiniEvent("pointerdown", { clientX: 150, clientY: 150 }));
+  maintDlg.dispatchEvent(new MiniEvent("pointerup", { clientX: 10, clientY: 10 }));
+  assert.equal(maintDlg.open, true, "Drag starting inside maintDialog must not close on outside pointerup");
+  maintDlg.dispatchEvent(new MiniEvent("pointerdown", { clientX: 10, clientY: 10 }));
+  maintDlg.dispatchEvent(new MiniEvent("pointerup", { clientX: 10, clientY: 10 }));
+  assert.equal(maintDlg.open, false, "Backdrop click outside maintDialog must close it");
+
+  // Re-open after DOM rebuild (e.g. language change triggers structKey rebuild)
+  maintBtn.click();
+  assert.equal(card._maintOpen, true);
+  card.hass = makeMaintHass({}, "en");
+  const rebuiltMaintDlg = root.querySelector('[data-bind="maintDialog"]');
+  assert.notEqual(rebuiltMaintDlg, maintDlg, "Language change must rebuild DOM");
+  assert.equal(rebuiltMaintDlg.open, true, "maintDialog must re-open automatically after DOM rebuild if _maintOpen is true");
+
+  // disconnectedCallback cleanup
+  card.disconnectedCallback();
+  assert.equal(card._maintOpen, false);
+  assert.equal(rebuiltMaintDlg.open, false);
+});
+
+test("warnsRow maintenance & recall chips: button without data-e, click + keyboard, AB-LEP-016 car_in_use bypass", () => {
+  const hass = makeMaintHass({
+    "binary_sensor.lepas_high_voltage_active": makeState("binary_sensor.lepas_high_voltage_active", "on", {
+      car_in_use: true,
+    }),
+    "binary_sensor.lepas_recalls_pending": makeState("binary_sensor.lepas_recalls_pending", "on", { count: 2 }),
+    "sensor.lepas_recalls_count": makeState("sensor.lepas_recalls_count", "2"),
+    "binary_sensor.lepas_service_due": makeState("binary_sensor.lepas_service_due", "on", {
+      status: "due_soon",
+      due_reason: "km",
+      km_remaining: 850,
+      days_remaining: 45,
+    }),
+    "sensor.lepas_service_remaining_km": makeState("sensor.lepas_service_remaining_km", "850", {
+      status: "due_soon",
+      due_reason: "km",
+      days_remaining: 45,
+    }),
+  }, "it");
+
+  const card = createCard({}, hass);
+  const root = card.shadowRoot;
+  const moreInfoIds = [];
+  card.addEventListener("hass-more-info", (ev) => moreInfoIds.push(ev.detail.entityId));
+
+  const warnsRow = root.querySelector('[data-bind="warnsRow"]');
+  assert.equal(warnsRow.classList.contains("hidden"), false);
+  const actionChips = warnsRow.querySelectorAll('button.warn-chip.warn-chip--action[data-action-id="open_maintenance"]');
+  assert.equal(actionChips.length, 2, "Must render recall and service chips as native buttons without data-e");
+  for (const ch of actionChips) {
+    assert.equal(ch.getAttribute("type"), "button");
+    assert.equal(ch.hasAttribute("data-e"), false, "Maintenance warn chip must not carry data-e");
+    assert.equal(ch.disabled, false, "car_in_use must not disable warnsRow maintenance chips");
+  }
+  assert.equal(actionChips[0].textContent, "2 richiami officina");
+  assert.equal(actionChips[0].classList.contains("is-amber"), false);
+  assert.equal(actionChips[1].textContent, "Tagliando tra 850 km");
+  assert.equal(actionChips[1].classList.contains("is-amber"), true);
+
+  // Clicking chip opens maintDialog and never fires hass-more-info
+  actionChips[0].click();
+  const maintDlg = root.querySelector('[data-bind="maintDialog"]');
+  assert.equal(maintDlg.open, true);
+  assert.equal(moreInfoIds.length, 0);
+  root.querySelector('[data-dialog-action="close-maint"]').click();
+  assert.equal(maintDlg.open, false);
+
+  // Date-based due_soon & overdue transitions
+  card.hass = makeMaintHass({
+    "binary_sensor.lepas_high_voltage_active": makeState("binary_sensor.lepas_high_voltage_active", "on", { car_in_use: true }),
+    "binary_sensor.lepas_recalls_pending": makeState("binary_sensor.lepas_recalls_pending", "on", { count: 1 }),
+    "sensor.lepas_recalls_count": makeState("sensor.lepas_recalls_count", "1"),
+    "binary_sensor.lepas_service_due": makeState("binary_sensor.lepas_service_due", "on", {
+      status: "due_soon",
+      due_reason: "date",
+      km_remaining: 5000,
+      days_remaining: 18,
+    }),
+    "sensor.lepas_service_remaining_km": makeState("sensor.lepas_service_remaining_km", "5000", {
+      status: "due_soon",
+      due_reason: "date",
+      days_remaining: 18,
+    }),
+    "sensor.lepas_service_remaining_days": makeState("sensor.lepas_service_remaining_days", "18"),
+  }, "it");
+  const chipsDate = warnsRow.querySelectorAll('button.warn-chip.warn-chip--action[data-action-id="open_maintenance"]');
+  assert.equal(chipsDate[0].textContent, "1 richiamo officina");
+  assert.equal(chipsDate[1].textContent, "Tagliando tra 18 giorni");
+  assert.equal(chipsDate[1].classList.contains("is-amber"), true);
+
+  card.hass = makeMaintHass({
+    "binary_sensor.lepas_high_voltage_active": makeState("binary_sensor.lepas_high_voltage_active", "on", { car_in_use: true }),
+    "binary_sensor.lepas_service_due": makeState("binary_sensor.lepas_service_due", "on", {
+      status: "overdue",
+      due_reason: "km",
+      km_remaining: -120,
+      days_remaining: 10,
+    }),
+  }, "it");
+  const overdueChip = warnsRow.querySelector('button.warn-chip.warn-chip--action[data-action-id="open_maintenance"]');
+  assert.equal(overdueChip.textContent, "Tagliando scaduto");
+  assert.equal(overdueChip.classList.contains("is-amber"), false, "Overdue chip must be red, not amber");
+
+  // Non-native [data-action-id] keyboard Enter/Space support in _handleKeyDown
+  const fakeKeyTarget = {
+    tagName: "DIV",
+    disabled: false,
+    hasAttribute: () => false,
+    getAttribute: (name) => (name === "data-action-id" ? "open_maintenance" : null),
+    closest: (sel) => (sel === "[data-action-id]" ? fakeKeyTarget : null),
+  };
+  const spaceEv = new MiniEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+  spaceEv.target = fakeKeyTarget;
+  card._handleKeyDown(spaceEv);
+  assert.equal(spaceEv.defaultPrevented, true);
+  assert.equal(maintDlg.open, true);
+
+  // AB-LEP-016: car_in_use = true must not disable maintBtn or any control inside maintDialog
+  for (const sel of [
+    '[data-bind="maintBtn"]',
+    '[data-bind="maintRecallToggleBtn"]',
+    '[data-bind="maintCheckBtn"]',
+    '[data-bind="maintRecordBtn"]',
+    '[data-bind="maintSaveBtn"]',
+  ]) {
+    const el = root.querySelector(sel);
+    assert.ok(el, `Missing ${sel}`);
+    assert.equal(el.disabled, false, `${sel} must remain enabled when car_in_use=true (AB-LEP-016)`);
+    assert.equal(el.classList.contains("is-car-in-use"), false);
+  }
+  card.disconnectedCallback();
+});
+
+test("Recalls UI: XSS escaping, https:// portal_url enforcement, toggle/check calls, and inline _maintErrorMsg", async () => {
+  const xssTitle = '<img src=x onerror=alert(1)>Campaign <script>alert(2)</script>';
+  const xssType = '<svg onload=alert(3)>Richiamo';
+  const xssDuration = '<script>xss()</script>45 min';
+  const xssErrCode = '<img src=x onerror=alert(4)>http_502';
+
+  let mode = "ok";
+  const hass = makeMaintHass({
+    "binary_sensor.lepas_recalls_pending": makeState("binary_sensor.lepas_recalls_pending", "on", {
+      count: 1,
+      duration: xssDuration,
+      upgrades: [{ title: xssTitle, type_label: xssType }],
+      last_checked: "2026-12-16T18:30:00+00:00",
+      check_status: "error",
+      provider_country: "IT",
+      portal_url: "javascript:alert(1)",
+    }),
+    "sensor.lepas_recalls_count": makeState("sensor.lepas_recalls_count", "1", {
+      duration: xssDuration,
+      upgrades: [{ title: xssTitle, type_label: xssType }],
+      last_ok_at: "2026-12-16T18:30:00+00:00",
+      check_status: "error",
+      error_code: xssErrCode,
+      provider_country: "IT",
+      portal_url: "javascript:alert(1)",
+      recall_enabled: true,
+    }),
+  }, "it");
+  hass.callService = (domain, service, data) => {
+    hass.calls.push({ domain, service, data });
+    if (mode === "reject") return Promise.reject(new Error('<img src=x onerror=alert(5)>Cooldown 290s'));
+    return Promise.resolve();
+  };
+
+  const card = createCard({}, hass);
+  const root = card.shadowRoot;
+  root.querySelector('[data-bind="maintBtn"]').click();
+  const maintDlg = root.querySelector('[data-bind="maintDialog"]');
+  assert.equal(maintDlg.open, true);
+
+  // XSS check: no injected DOM nodes; text is rendered safely
+  assert.equal(maintDlg.querySelector("script"), null);
+  assert.equal(maintDlg.querySelector("img[onerror]"), null);
+  assert.equal(maintDlg.querySelector("[onload]"), null);
+  assert.ok(maintDlg.textContent.includes("Campaign"));
+  assert.ok(maintDlg.textContent.includes("45 min"));
+  assert.ok(maintDlg.textContent.includes("http_502"));
+
+  // javascript: portal_url MUST NOT render an <a> tag
+  assert.equal(maintDlg.querySelector("a[href]"), null, "Invalid portal_url scheme must omit portal link");
+
+  // Valid https:// portal_url renders safe external link
+  card.hass = Object.assign(makeMaintHass({
+    "binary_sensor.lepas_recalls_pending": makeState("binary_sensor.lepas_recalls_pending", "on", {
+      count: 1,
+      duration: "45 min",
+      upgrades: [{ title: "Aggiornamento BMS", type_label: "Richiamo" }],
+      last_checked: "2026-12-16T18:30:00+00:00",
+      check_status: "ok",
+      provider_country: "IT",
+      portal_url: "https://www.lepasautoitalia.com/controlla-veicolo/",
+    }),
+    "sensor.lepas_recalls_count": makeState("sensor.lepas_recalls_count", "1", {
+      duration: "45 min",
+      upgrades: [{ title: "Aggiornamento BMS", type_label: "Richiamo" }],
+      last_ok_at: "2026-12-16T18:30:00+00:00",
+      check_status: "ok",
+      error_code: null,
+      provider_country: "IT",
+      portal_url: "https://www.lepasautoitalia.com/controlla-veicolo/",
+      recall_enabled: true,
+    }),
+  }, "it"), { callService: hass.callService });
+  const portalLink = maintDlg.querySelector('[data-bind="maintPortalLink"]');
+  assert.ok(portalLink, "Valid https:// portal_url must render link");
+  assert.equal(portalLink.getAttribute("href"), "https://www.lepasautoitalia.com/controlla-veicolo/");
+  assert.equal(portalLink.getAttribute("target"), "_blank");
+  assert.equal(portalLink.getAttribute("rel"), "noopener noreferrer");
+
+  // Toggle recall_check switch
+  root.querySelector('[data-bind="maintRecallToggleBtn"]').click();
+  await Promise.resolve();
+  assert.deepEqual(hass.calls[0], {
+    domain: "switch",
+    service: "turn_off",
+    data: { entity_id: "switch.lepas_recall_check" },
+  });
+
+  // Check recalls button failure -> inline _maintErrorMsg inside maintDialog (escaped via textContent), main errorBanner stays hidden
+  mode = "reject";
+  root.querySelector('[data-bind="maintCheckBtn"]').click();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(hass.calls[1], {
+    domain: "button",
+    service: "press",
+    data: { entity_id: "button.lepas_check_recalls" },
+  });
+  const maintErrBanner = root.querySelector('[data-bind="maintErrorBanner"]');
+  const maintErrText = root.querySelector('[data-bind="maintErrorText"]');
+  assert.equal(maintErrBanner.classList.contains("hidden"), false);
+  assert.ok(maintErrText.textContent.includes("Cooldown 290s"));
+  assert.equal(maintErrBanner.querySelector("img[onerror]"), null);
+  assert.equal(root.querySelector('[data-bind="errorBanner"]').classList.contains("hidden"), true);
+
+  // Closing maintDialog clears _maintErrorMsg
+  root.querySelector('[data-dialog-action="close-maint"]').click();
+  assert.equal(card._maintErrorMsg, null);
+  card.disconnectedCallback();
+});
+
+test("Service progress bars, missing last_service_date hint, record_service confirm flow + inline error + missing odometer", async () => {
+  let rejectRecord = false;
+  const hass = makeMaintHass({
+    "sensor.lepas_service_remaining_km": makeState("sensor.lepas_service_remaining_km", "750", {
+      unit_of_measurement: "km",
+      status: "due_soon",
+      due_reason: "km",
+      next_service_km: 15000,
+      last_service_km: 0,
+      interval_km: 15000,
+      warn_km: 1000,
+      km_progress_pct: 95.0,
+      days_remaining: null,
+      next_service_date: null,
+      last_service_date: null,
+      interval_months: 12,
+      warn_days: 30,
+      days_progress_pct: null,
+    }),
+    "sensor.lepas_service_remaining_days": makeState("sensor.lepas_service_remaining_days", "unknown", {
+      status: "unknown",
+      next_service_date: null,
+      last_service_date: null,
+      interval_months: 12,
+      warn_days: 30,
+    }),
+  }, "it");
+  hass.callService = (domain, service, data) => {
+    hass.calls.push({ domain, service, data });
+    if (rejectRecord) return Promise.reject(new Error("Odometer read failed"));
+    return Promise.resolve();
+  };
+
+  const card = createCard({}, hass);
+  const root = card.shadowRoot;
+  root.querySelector('[data-bind="maintBtn"]').click();
+  const maintDlg = root.querySelector('[data-bind="maintDialog"]');
+  const confirmDlg = root.querySelector('[data-bind="confirmDialog"]');
+
+  assert.equal(root.querySelector('[data-bind="maintKmBar"]').style.getPropertyValue("width"), "95%");
+  assert.ok(root.querySelector('[data-bind="maintDaysText"]').textContent.includes("Imposta la data dell'ultimo tagliando"));
+  assert.equal(root.querySelector('[data-bind="maintDaysBarWrap"]').classList.contains("hidden"), true);
+
+  // Confirm record_service -> opens confirmDialog above maintDialog with odometer reading
+  const recBtn = root.querySelector('[data-bind="maintRecordBtn"]');
+  assert.equal(recBtn.disabled, false);
+  recBtn.click();
+  assert.equal(confirmDlg.open, true);
+  assert.equal(maintDlg.open, true);
+  assert.ok(root.querySelector('[data-bind="confirmDialogHint"]').textContent.includes("12450 km"));
+
+  rejectRecord = true;
+  root.querySelector('[data-dialog-action="confirm"]').click();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(hass.calls[0], {
+    domain: "button",
+    service: "press",
+    data: { entity_id: "button.lepas_record_service" },
+  });
+  assert.equal(confirmDlg.open, false);
+  assert.equal(maintDlg.open, true);
+  assert.equal(root.querySelector('[data-bind="maintErrorBanner"]').classList.contains("hidden"), false);
+  assert.ok(root.querySelector('[data-bind="maintErrorText"]').textContent.includes("Odometer read failed"));
+
+  // Missing / dead odometer disables maintRecordBtn with helper note
+  card.hass = makeMaintHass({
+    "sensor.lepas_odometer": makeState("sensor.lepas_odometer", "unavailable"),
+  }, "it");
+  assert.equal(root.querySelector('[data-bind="maintRecordBtn"]').disabled, true);
+  assert.equal(root.querySelector('[data-bind="maintRecordDisabledNote"]').classList.contains("hidden"), false);
+  card.disconnectedCallback();
+});
+
+test("Maintenance settings form: focus/dirty/pending protection (AB-LEP-020), fallback entity_id, update_maintenance payload, and i18n parity", async () => {
+  let rejectUpdate = false;
+  let resolveUpdate = null;
+  const makeMultiHass = (overrides = {}, lang = "it") => {
+    const h = makeMaintHass(overrides, lang, "l8_");
+    h.callService = (domain, service, data) => {
+      h.calls.push({ domain, service, data });
+      if (rejectUpdate) return Promise.reject(new Error("warn_km invalid"));
+      return new Promise((resolve) => {
+        resolveUpdate = resolve;
+      });
+    };
+    return h;
+  };
+
+  // Multi-vehicle custom prefix: entity resolution via _findDomain, never hardcoded entity IDs
+  const hass = makeMultiHass({}, "it");
+  const card = createCard({ prefix: "l8_" }, hass);
+  const root = card.shadowRoot;
+  root.querySelector('[data-bind="maintBtn"]').click();
+
+  const kmIn = root.querySelector('[data-maint-input="last_service_km"]');
+  const dateIn = root.querySelector('[data-maint-input="last_service_date"]');
+  const intKmIn = root.querySelector('[data-maint-input="interval_km"]');
+  const intMoIn = root.querySelector('[data-maint-input="interval_months"]');
+  const warnKmIn = root.querySelector('[data-maint-input="warn_km"]');
+  const warnDaysIn = root.querySelector('[data-maint-input="warn_days"]');
+  assert.ok(kmIn && dateIn && intKmIn && intMoIn && warnKmIn && warnDaysIn);
+  assert.equal(kmIn.value, "0");
+  assert.equal(dateIn.value, "2026-06-15");
+  assert.equal(intKmIn.value, "15000");
+
+  // Focus protection before dirty
+  intKmIn.focus();
+  intKmIn.value = "20000";
+  card.hass = makeMultiHass({}, "it");
+  assert.equal(intKmIn.value, "20000", "Focused maintenance input must not be overwritten by HA push");
+
+  // Dirty flag on input & change (including clearing last_service_date to "")
+  intKmIn.dispatchEvent(new Event("input", { bubbles: true }));
+  assert.equal(card._maintDirty, true);
+  root.activeElement = null;
+  dateIn.value = "";
+  dateIn.dispatchEvent(new Event("change", { bubbles: true }));
+  assert.equal(dateIn.value, "");
+
+  // Unrelated HA update preserves dirty inputs even when unfocused
+  card.hass = makeMultiHass({}, "it");
+  assert.equal(intKmIn.value, "20000");
+  assert.equal(dateIn.value, "");
+
+  // Submit -> calls lepas.update_maintenance with primary serviceRemainingKmId
+  root.querySelector('[data-bind="maintSaveBtn"]').click();
+  assert.equal(card._pendingKeys.has("maint_update"), true);
+  assert.deepEqual(card._hass.calls[0], {
+    domain: "lepas",
+    service: "update_maintenance",
+    data: {
+      entity_id: "sensor.l8_service_remaining_km",
+      last_service_km: 0,
+      last_service_date: "",
+      interval_km: 20000,
+      interval_months: 12,
+      warn_km: 1000,
+      warn_days: 30,
+    },
+  });
+
+  // Resolve save -> clears _maintDirty and shows saved status
+  resolveUpdate();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(card._maintDirty, false);
+  assert.equal(root.querySelector('[data-bind="maintSaveStatus"]').classList.contains("hidden"), false);
+
+  // Fallback entity_id chain when service_remaining_km is absent -> falls back to service_remaining_days
+  const fallbackHass = makeMultiHass({
+    "sensor.l8_service_remaining_km": null,
+  }, "it");
+  card.hass = fallbackHass;
+  const intMo2 = root.querySelector('[data-maint-input="interval_months"]');
+  intMo2.value = "24";
+  intMo2.dispatchEvent(new Event("input", { bubbles: true }));
+  root.querySelector('[data-bind="maintSaveBtn"]').click();
+  assert.equal(fallbackHass.calls[0].data.entity_id, "sensor.l8_service_remaining_days");
+  resolveUpdate();
+  await Promise.resolve();
+  await Promise.resolve();
+
+  // Rejected save keeps _maintDirty and surfaces inline error
+  rejectUpdate = true;
+  const warnKm2 = root.querySelector('[data-maint-input="warn_km"]');
+  warnKm2.value = "99999";
+  warnKm2.dispatchEvent(new Event("input", { bubbles: true }));
+  root.querySelector('[data-bind="maintSaveBtn"]').click();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(card._maintDirty, true);
+  assert.equal(root.querySelector('[data-bind="maintErrorBanner"]').classList.contains("hidden"), false);
+  assert.ok(root.querySelector('[data-bind="maintErrorText"]').textContent.includes("warn_km invalid"));
+
+  // disconnectedCallback clears dirty & draft buffers (AB-LEP-020)
+  card.disconnectedCallback();
+  assert.equal(card._maintDirty, false);
+  assert.equal(card._maintDraft, null);
+
+  // IT / EN / NL exact I18N key parity
+  const h = LepasCard._helpers;
+  const itKeys = Object.keys(h.getTexts("it")).sort();
+  const enKeys = Object.keys(h.getTexts("en")).sort();
+  const nlKeys = Object.keys(h.getTexts("nl")).sort();
+  assert.deepEqual(enKeys, itKeys, "EN and IT I18N dictionaries must have identical keys");
+  assert.deepEqual(nlKeys, itKeys, "NL and IT I18N dictionaries must have identical keys");
+  for (const lang of ["it", "en", "nl"]) {
+    const dict = h.getTexts(lang);
+    assert.ok(dict.maintDialogTitle && dict.maintDialogTitle.trim().length > 0);
+    assert.ok(dict.maintCheckNowBtn && dict.maintCheckNowBtn.trim().length > 0);
+    assert.ok(dict.maintSaveBtn && dict.maintSaveBtn.trim().length > 0);
+  }
+});
+
 
 

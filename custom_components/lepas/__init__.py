@@ -31,6 +31,7 @@ SERVICE_SET_CHARGING_SCHEDULE = "set_charging_schedule"
 SERVICE_SET_DEPARTURE_CLIMATE_EXTRAS = "set_departure_climate_extras"
 SERVICE_SET_BATTERY_PACK_HEAT = "set_battery_pack_heat"
 SERVICE_DISABLE_DEPARTURE_SCHEDULE = "disable_departure_schedule"
+SERVICE_UPDATE_MAINTENANCE = "update_maintenance"
 
 _QUICK_DEPARTURE_SCHEMA = vol.Schema(
     {
@@ -73,6 +74,27 @@ _DISABLE_DEPARTURE_SCHEMA = vol.Schema(
     {
         vol.Optional("entry_id"): object,
     }
+)
+
+_UPDATE_MAINTENANCE_SCHEMA = vol.Schema(
+    {
+        vol.Optional("entry_id"): object,
+        vol.Optional("entity_id"): object,
+        vol.Optional("last_service_km"): object,
+        vol.Optional("last_service_date"): object,
+        vol.Optional("interval_km"): object,
+        vol.Optional("interval_months"): object,
+        vol.Optional("warn_km"): object,
+        vol.Optional("warn_days"): object,
+    }
+)
+
+_MAINTENANCE_NUMERIC_FIELDS = (
+    "last_service_km",
+    "interval_km",
+    "interval_months",
+    "warn_km",
+    "warn_days",
 )
 
 _CARD_PATH = f"/{DOMAIN}_card"
@@ -391,6 +413,28 @@ def _resolve_coordinator(hass: HomeAssistant, entry_id: object):
     return next(iter(entries.values()))
 
 
+def _resolve_coordinator_from_call(hass: HomeAssistant, call: ServiceCall):
+    entry_id = call.data.get("entry_id")
+    if "entity_id" in call.data and call.data["entity_id"] is not None:
+        entity_id = call.data["entity_id"]
+        if not isinstance(entity_id, str) or not entity_id.strip():
+            raise ServiceValidationError(f"Invalid entity_id: {entity_id!r}")
+        from homeassistant.helpers import entity_registry as er
+
+        ent = er.async_get(hass).async_get(entity_id.strip())
+        if ent is None or ent.platform != DOMAIN or not ent.config_entry_id:
+            raise ServiceValidationError(f"Unknown or non-Lepas entity_id: {entity_id!r}")
+        if entry_id is not None:
+            if not isinstance(entry_id, str) or not entry_id.strip():
+                raise ServiceValidationError(f"Invalid entry_id: {entry_id!r}")
+            if entry_id.strip() != ent.config_entry_id:
+                raise ServiceValidationError(
+                    f"entity_id {entity_id!r} does not belong to entry_id {entry_id!r}"
+                )
+        return _resolve_coordinator(hass, ent.config_entry_id)
+    return _resolve_coordinator(hass, entry_id)
+
+
 def _async_register_services(hass: HomeAssistant) -> None:
     async def _handle_set_quick_departure(call: ServiceCall) -> None:
         coord = _resolve_coordinator(hass, call.data.get("entry_id"))
@@ -478,6 +522,22 @@ def _async_register_services(hass: HomeAssistant) -> None:
         coord = _resolve_coordinator(hass, call.data.get("entry_id"))
         await coord.async_disable_departure_schedule()
 
+    async def _handle_update_maintenance(call: ServiceCall) -> None:
+        coord = _resolve_coordinator_from_call(hass, call)
+        kwargs: dict[str, object] = {}
+        for field in _MAINTENANCE_NUMERIC_FIELDS:
+            if field in call.data:
+                val = call.data[field]
+                if isinstance(val, bool):
+                    raise ServiceValidationError(f"Invalid numeric value for {field}: {val!r}")
+                kwargs[field] = val
+        if "last_service_date" in call.data:
+            kwargs["last_service_date"] = call.data["last_service_date"]
+        try:
+            await coord.async_update_maintenance(**kwargs)
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+
     if not hass.services.has_service(DOMAIN, SERVICE_SET_QUICK_DEPARTURE):
         hass.services.async_register(
             DOMAIN,
@@ -513,6 +573,13 @@ def _async_register_services(hass: HomeAssistant) -> None:
             _handle_disable_departure_schedule,
             schema=_DISABLE_DEPARTURE_SCHEMA,
         )
+    if not hass.services.has_service(DOMAIN, SERVICE_UPDATE_MAINTENANCE):
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_UPDATE_MAINTENANCE,
+            _handle_update_maintenance,
+            schema=_UPDATE_MAINTENANCE_SCHEMA,
+        )
 
 
 def _async_unregister_services(hass: HomeAssistant) -> None:
@@ -522,6 +589,7 @@ def _async_unregister_services(hass: HomeAssistant) -> None:
         SERVICE_SET_DEPARTURE_CLIMATE_EXTRAS,
         SERVICE_SET_BATTERY_PACK_HEAT,
         SERVICE_DISABLE_DEPARTURE_SCHEDULE,
+        SERVICE_UPDATE_MAINTENANCE,
     ):
         if hass.services.has_service(DOMAIN, svc):
             hass.services.async_remove(DOMAIN, svc)
@@ -573,6 +641,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await hass.async_add_executor_job(coordinator.async_stop)
             await coordinator.async_flush_consumption()
             await coordinator.async_flush_charging_stats()
+            await coordinator.async_flush_maintenance()
         # P1-4/P2-6: in passato si ripulivano i segreti da `os.environ`, dove il
         # config flow li scriveva per passarli ai moduli core/. Non serve più — ed è la
         # garanzia più forte: con il contesto per-chiamata quei segreti nell'ambiente del

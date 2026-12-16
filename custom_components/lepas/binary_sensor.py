@@ -22,6 +22,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .const import DOMAIN, FIELDS_AS_RICH_ENTITY, entity_allowed
 from .coordinator import SENSORS
 from .entity import LepasEntity, car_zone, field_on
+from .naming import ID_PREFIX
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
@@ -40,6 +41,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
     # — avvisi dal canale realtime (Round B): gomme + batteria scarica —
     for suffix, name, field, dc in _RT_BINARIES:
         ents.append(LepasRealtimeBinary(coord, name, suffix, field, dc))
+    if entity_allowed(coord, "binary_sensor", "recalls_pending"):
+        ents.append(LepasRecallsPendingBinary(coord))
+    if entity_allowed(coord, "binary_sensor", "service_due"):
+        ents.append(LepasServiceDueBinary(coord))
     add(ents)
 
 
@@ -219,3 +224,80 @@ class LepasSession(_LepasRestoreBinary):
 
     def _live_is_on(self) -> bool | None:
         return self.coordinator.data.get("session_ok")
+
+
+class LepasRecallsPendingBinary(LepasEntity, BinarySensorEntity):
+    """Diagnostic binary sensor indicating active VIN recalls."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:shield-alert"
+
+    def __init__(self, coord) -> None:
+        super().__init__(
+            coord,
+            "Lepas Recalls pending",
+            "recalls_pending",
+            object_id=f"{ID_PREFIX}_recalls_pending",
+            entity_id_format=ENTITY_ID_FORMAT,
+            translation_key="recalls_pending",
+        )
+
+    @property
+    def available(self) -> bool:
+        snap = self.coordinator.recall_snapshot()
+        return bool(self.coordinator.recall_check_enabled or snap.last_ok_at is not None)
+
+    @property
+    def is_on(self) -> bool | None:
+        snap = self.coordinator.recall_snapshot()
+        return snap.count > 0 if snap.count is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        snap = self.coordinator.recall_snapshot()
+        return {
+            "count": snap.count,
+            "duration": snap.duration,
+            "upgrades": [
+                {"title": u.title, "type_label": u.type_label}
+                for u in snap.upgrades
+            ],
+            "last_checked": snap.last_ok_at,
+            "check_status": snap.check_status,
+            "provider_country": snap.provider_country,
+            "portal_url": snap.portal_url,
+        }
+
+
+class LepasServiceDueBinary(LepasEntity, BinarySensorEntity):
+    """Diagnostic binary sensor indicating scheduled service is due soon or overdue."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:wrench-clock"
+
+    def __init__(self, coord) -> None:
+        super().__init__(
+            coord,
+            "Lepas Service due",
+            "service_due",
+            object_id=f"{ID_PREFIX}_service_due",
+            entity_id_format=ENTITY_ID_FORMAT,
+            translation_key="service_due",
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        snap = self.coordinator.maintenance_snapshot()
+        return None if snap.status == "unknown" else snap.is_due
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        snap = self.coordinator.maintenance_snapshot()
+        return {
+            "status": snap.status,
+            "due_reason": snap.due_reason,
+            "km_remaining": snap.km_remaining,
+            "days_remaining": snap.days_remaining,
+        }

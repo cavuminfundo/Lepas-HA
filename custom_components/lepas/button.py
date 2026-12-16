@@ -86,6 +86,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
                 translation_key="reset_charging_from_start",
             )
         )
+    if entity_allowed(coord, "button", "check_recalls"):
+        ents.append(
+            LepasActionButton(
+                coord,
+                "Lepas Check recalls",
+                "check_recalls",
+                coord.async_check_recalls_now,
+                category=EntityCategory.CONFIG,
+                object_id=f"{ID_PREFIX}_check_recalls",
+                translation_key="check_recalls",
+                propagate_ha_error=True,
+            )
+        )
+    if entity_allowed(coord, "button", "record_service"):
+        ents.append(
+            LepasActionButton(
+                coord,
+                "Lepas Record service",
+                "record_service",
+                coord.async_record_service,
+                category=EntityCategory.CONFIG,
+                object_id=f"{ID_PREFIX}_record_service",
+                translation_key="record_service",
+                propagate_ha_error=True,
+            )
+        )
     add(ents)
 
 
@@ -121,6 +147,8 @@ class LepasActionButton(LepasEntity, ButtonEntity):
         "apply_departure_schedule": "mdi:calendar-export",
         "reset_consumption_from_start": "mdi:restart",
         "reset_charging_from_start": "mdi:restart",
+        "check_recalls": "mdi:shield-sync",
+        "record_service": "mdi:wrench-check",
     }
 
     def __init__(
@@ -133,6 +161,7 @@ class LepasActionButton(LepasEntity, ButtonEntity):
         *,
         object_id: str | None = None,
         translation_key: str | None = None,
+        propagate_ha_error: bool = False,
     ) -> None:
         super().__init__(
             coord,
@@ -143,14 +172,19 @@ class LepasActionButton(LepasEntity, ButtonEntity):
             translation_key=translation_key,
         )
         self._action = action
+        self._propagate_ha_error = propagate_ha_error
         self._attr_icon = self._ICONS.get(suffix, "mdi:gesture-tap-button")
         if category is not None:
             self._attr_entity_category = category
 
     async def async_press(self) -> None:
         # [LOW] sveglia/sonda: l'esito va nei sensori diagnostici; logga e non
-        # propagare un'eccezione grezza nella UI.
+        # propagare un'eccezione grezza nella UI salvo opt-in esplicito (AB-LEP-016).
         try:
             await self._action()
-        except Exception:  # noqa: BLE001
+        except HomeAssistantError:
+            _LOGGER.exception("Lepas: azione «%s» non riuscita", self._raw_name)
+            if self._propagate_ha_error:
+                raise
+        except Exception:
             _LOGGER.exception("Lepas: azione «%s» non riuscita", self._raw_name)

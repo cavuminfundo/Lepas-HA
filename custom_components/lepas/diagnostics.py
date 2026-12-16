@@ -276,6 +276,58 @@ async def async_get_config_entry_diagnostics(
         "last_plan_reason": getattr(last_plan, "reason", None),
     }
 
+    maint_payload: dict[str, Any] = {}
+    if hasattr(coordinator, "maintenance_snapshot"):
+        ms = coordinator.maintenance_snapshot()
+        maint_payload["service"] = {
+            "last_service_km": ms.last_service_km,
+            "last_service_date": ms.last_service_date,
+            "interval_km": ms.interval_km,
+            "interval_months": ms.interval_months,
+            "warn_km": ms.warn_km,
+            "warn_days": ms.warn_days,
+            "odometer_km": ms.odometer_km,
+            "next_service_km": ms.next_service_km,
+            "km_remaining": ms.km_remaining,
+            "km_progress_pct": ms.km_progress_pct,
+            "next_service_date": ms.next_service_date,
+            "days_remaining": ms.days_remaining,
+            "days_progress_pct": ms.days_progress_pct,
+            "km_due_state": ms.km_due_state,
+            "date_due_state": ms.date_due_state,
+            "status": ms.status,
+            "is_due": ms.is_due,
+            "due_reason": ms.due_reason,
+        }
+    if hasattr(coordinator, "recall_snapshot"):
+        rs = coordinator.recall_snapshot()
+        maint_payload["recalls"] = {
+            "recall_check_enabled": bool(getattr(coordinator, "recall_check_enabled", False)),
+            "default_recall_enabled": (
+                bool(coordinator.default_recall_enabled())
+                if hasattr(coordinator, "default_recall_enabled")
+                else False
+            ),
+            "count": rs.count,
+            "duration": rs.duration,
+            "upgrades": [
+                {"title": u.title, "type_label": u.type_label}
+                for u in rs.upgrades
+            ],
+            "last_ok_at": rs.last_ok_at,
+            "last_attempt_at": rs.last_attempt_at,
+            "check_status": rs.check_status,
+            "error_code": rs.error_code,
+            "provider_country": rs.provider_country,
+            "portal_url": rs.portal_url,
+        }
+    if maint_payload:
+        redacted_maint = async_redact_data(maint_payload, TO_REDACT)
+        for v in dict.fromkeys((vin, vin.upper(), vin.lower())):
+            if v:
+                redacted_maint = _scrub_vin(redacted_maint, v)
+        diag["maintenance"] = redacted_maint
+
     # Monitor diagnostico (diag.py), presente solo se attivo: ring buffer + contatori.
     # Gli eventi sono GIÀ redatti alla cattura; qui passano comunque dalla redazione
     # standard — difesa in profondità, come per realtime/fields sopra.

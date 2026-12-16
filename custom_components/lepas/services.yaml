@@ -150,3 +150,89 @@ disable_departure_schedule:
       selector:
         config_entry:
           integration: lepas
+
+update_maintenance:
+  name: Update maintenance
+  description: Update scheduled service parameters and last completed service mileage or date for a Lepas vehicle.
+  fields:
+    entry_id:
+      name: Vehicle entry
+      description: Config entry ID of the vehicle (optional when only one vehicle is configured or when entity_id is provided).
+      required: false
+      selector:
+        config_entry:
+          integration: lepas
+    entity_id:
+      name: Vehicle entity
+      description: Any Lepas entity ID belonging to the target vehicle (alternative to entry_id).
+      required: false
+      selector:
+        entity:
+          integration: lepas
+    last_service_km:
+      name: Last service mileage (km)
+      description: Odometer reading at the last completed service (0–2000000 km).
+      required: false
+      example: 15000
+      selector:
+        number:
+          min: 0
+          max: 2000000
+          step: 0.1
+          unit_of_measurement: km
+          mode: box
+    last_service_date:
+      name: Last service date
+      description: Date of the last completed service in YYYY-MM-DD format, or empty string to clear it.
+      required: false
+      example: "2026-12-16"
+      selector:
+        text:
+    interval_km:
+      name: Service interval (km)
+      description: Distance interval between scheduled services (1000–100000 km).
+      required: false
+      example: 15000
+      selector:
+        number:
+          min: 1000
+          max: 100000
+          step: 500
+          unit_of_measurement: km
+          mode: box
+    interval_months:
+      name: Service interval (months)
+      description: Time interval between scheduled services (1–60 months).
+      required: false
+      example: 12
+      selector:
+        number:
+          min: 1
+          max: 60
+          step: 1
+          unit_of_measurement: months
+          mode: box
+    warn_km:
+      name: Distance warning threshold (km)
+      description: Remaining distance threshold below which service is marked due soon (0–10000 km, less than interval_km).
+      required: false
+      example: 1000
+      selector:
+        number:
+          min: 0
+          max: 10000
+          step: 100
+          unit_of_measurement: km
+          mode: box
+    warn_days:
+      name: Days warning threshold
+      description: Remaining days threshold below which service is marked due soon (0–180 days, less than interval_months * 31).
+      required: false
+      example: 30
+      selector:
+        number:
+          min: 0
+          max: 180
+          step: 1
+          unit_of_measurement: d
+          mode: box

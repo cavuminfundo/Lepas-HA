@@ -11,7 +11,7 @@
  *   - No top-level ES module import/export (passes CJS syntax checks and HA module loading)
  */
 (function () {
-  var CARD_VERSION = "1.38.2";
+  var CARD_VERSION = "1.39.0";
   var _socGradSeq = 0;
   var VALID_COLORS = ["grey", "teal", "violet", "black", "white"];
   var VALID_LAYOUTS = ["auto", "compact", "cockpit"];
@@ -96,13 +96,13 @@
   };
 
   var HERO_IMAGES = {
-    grey: "/lepas_card/lepas-hero-grey.png?v=1.38.2",
-    teal: "/lepas_card/lepas-hero-teal.png?v=1.38.2",
-    violet: "/lepas_card/lepas-hero-violet.png?v=1.38.2",
-    black: "/lepas_card/lepas-hero-black.png?v=1.38.2",
-    white: "/lepas_card/lepas-hero-white.png?v=1.38.2",
+    grey: "/lepas_card/lepas-hero-grey.png?v=1.39.0",
+    teal: "/lepas_card/lepas-hero-teal.png?v=1.39.0",
+    violet: "/lepas_card/lepas-hero-violet.png?v=1.39.0",
+    black: "/lepas_card/lepas-hero-black.png?v=1.39.0",
+    white: "/lepas_card/lepas-hero-white.png?v=1.39.0",
   };
-  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.38.2";
+  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.39.0";
 
   var CONFIRM_ACTIONS = Object.freeze({
     wake_car: true,
@@ -392,6 +392,60 @@
       statsBtnLabel: "Statistiche",
       statsExpandBtn: "Grafici e dettagli",
       closeDialog: "Chiudi",
+      maintBtnLabel: "Manutenzione e richiami",
+      maintDialogTitle: "Manutenzione e richiami",
+      maintWarnRecallOne: "1 richiamo officina",
+      maintWarnRecallMany: "{n} richiami officina",
+      maintWarnServiceOverdue: "Tagliando scaduto",
+      maintWarnServiceDueSoon: "Tagliando in scadenza",
+      maintWarnServiceKm: "Tagliando tra {km} km",
+      maintWarnServiceDays: "Tagliando tra {days} giorni",
+      maintRecallsTitle: "Richiami e aggiornamenti officina",
+      maintRecallOkBadge: "Nessun richiamo",
+      maintRecallNeverBadge: "Mai verificato",
+      maintRecallDisabledBadge: "Disattivo",
+      maintRecallErrorBadge: "Errore verifica",
+      maintRecallRateLimited: "Limite richieste",
+      maintRecallInvalidVin: "VIN non valido",
+      maintRecallCountLabel: "Interventi rilevati",
+      maintRecallDurationLabel: "Durata stimata",
+      maintRecallNoneMsg: "Nessun richiamo o aggiornamento di officina pendente.",
+      maintRecallNoCacheMsg: "Nessuna verifica completata finora.",
+      maintRecallStaleWarn: "Ultimo tentativo non riuscito ({code}): mostrati gli ultimi dati salvati.",
+      maintRecallLastCheck: "Ultimo controllo",
+      maintOpenPortal: "Portale ufficiale",
+      maintProviderNoteIt: "Verifica attiva tramite portale ufficiale Lepas Italia.",
+      maintProviderNoteGeneric: "Portale ufficiale ({country})",
+      maintRecallAutoLabel: "Controllo automatico",
+      maintCheckNowBtn: "Verifica ora",
+      maintServiceTitle: "Tagliando programmato",
+      maintStatusOk: "OK",
+      maintStatusDueSoon: "In scadenza",
+      maintStatusOverdue: "Scaduto",
+      maintStatusUnknown: "Non disponibile",
+      maintKmLabel: "Chilometri",
+      maintTimeLabel: "Tempo",
+      maintKmRemaining: "{km} km residui",
+      maintKmOverdue: "+{km} km oltre scadenza",
+      maintDaysRemaining: "{days} giorni residui",
+      maintDaysOverdue: "Scaduto da {days} giorni",
+      maintTargetPrefix: "target",
+      maintMissingDateHint: "Imposta la data dell'ultimo tagliando o immatricolazione",
+      maintRecordBtn: "Segna tagliando effettuato",
+      maintRecordConfirmTitle: "Confermare tagliando?",
+      maintRecordConfirmHint: "Registrare il tagliando oggi a {odo}?",
+      maintRecordConfirmAction: "Registra",
+      maintNoOdometerNote: "Odometro non disponibile: aggiorna la telemetria o inserisci manualmente i km qui sotto.",
+      maintSettingsTitle: "Impostazioni e ultimo tagliando",
+      maintFieldLastKm: "Ultimo tagliando (km)",
+      maintFieldLastDate: "Data ultimo tagliando",
+      maintFieldIntervalKm: "Intervallo (km)",
+      maintFieldIntervalMonths: "Intervallo (mesi)",
+      maintFieldWarnKm: "Preavviso (km)",
+      maintFieldWarnDays: "Preavviso (giorni)",
+      maintSaveBtn: "Salva",
+      maintSavedMsg: "Salvato ✓",
+      maintInvalidInput: "Controlla i valori inseriti.",
       climateExtraLabels: {
         driver_seat_heating: "Sedile guida caldo",
         driver_seat_ventilation: "Sedile guida aria",
@@ -650,6 +704,60 @@
       statsBtnLabel: "Statistics",
       statsExpandBtn: "Charts & details",
       closeDialog: "Close",
+      maintBtnLabel: "Maintenance & recalls",
+      maintDialogTitle: "Maintenance & Recalls",
+      maintWarnRecallOne: "1 dealer recall",
+      maintWarnRecallMany: "{n} dealer recalls",
+      maintWarnServiceOverdue: "Service overdue",
+      maintWarnServiceDueSoon: "Service due soon",
+      maintWarnServiceKm: "Service in {km} km",
+      maintWarnServiceDays: "Service in {days} days",
+      maintRecallsTitle: "Recalls & workshop updates",
+      maintRecallOkBadge: "No recalls",
+      maintRecallNeverBadge: "Not checked",
+      maintRecallDisabledBadge: "Disabled",
+      maintRecallErrorBadge: "Check error",
+      maintRecallRateLimited: "Rate limited",
+      maintRecallInvalidVin: "Invalid VIN",
+      maintRecallCountLabel: "Campaigns found",
+      maintRecallDurationLabel: "Estimated duration",
+      maintRecallNoneMsg: "No pending recalls or workshop campaigns.",
+      maintRecallNoCacheMsg: "No check completed yet.",
+      maintRecallStaleWarn: "Last attempt failed ({code}): showing last saved data.",
+      maintRecallLastCheck: "Last check",
+      maintOpenPortal: "Official portal",
+      maintProviderNoteIt: "Active lookup via official Lepas Italy portal.",
+      maintProviderNoteGeneric: "Official portal ({country})",
+      maintRecallAutoLabel: "Automatic check",
+      maintCheckNowBtn: "Check now",
+      maintServiceTitle: "Scheduled service",
+      maintStatusOk: "OK",
+      maintStatusDueSoon: "Due soon",
+      maintStatusOverdue: "Overdue",
+      maintStatusUnknown: "Unavailable",
+      maintKmLabel: "Distance",
+      maintTimeLabel: "Time",
+      maintKmRemaining: "{km} km remaining",
+      maintKmOverdue: "+{km} km overdue",
+      maintDaysRemaining: "{days} days remaining",
+      maintDaysOverdue: "Overdue by {days} days",
+      maintTargetPrefix: "target",
+      maintMissingDateHint: "Set last service or registration date",
+      maintRecordBtn: "Mark service completed",
+      maintRecordConfirmTitle: "Record service?",
+      maintRecordConfirmHint: "Record service completed today at {odo}?",
+      maintRecordConfirmAction: "Record",
+      maintNoOdometerNote: "Odometer unavailable: refresh telemetry or enter km manually below.",
+      maintSettingsTitle: "Settings and last service",
+      maintFieldLastKm: "Last service (km)",
+      maintFieldLastDate: "Last service date",
+      maintFieldIntervalKm: "Interval (km)",
+      maintFieldIntervalMonths: "Interval (months)",
+      maintFieldWarnKm: "Warning (km)",
+      maintFieldWarnDays: "Warning (days)",
+      maintSaveBtn: "Save",
+      maintSavedMsg: "Saved ✓",
+      maintInvalidInput: "Please check the entered values.",
       climateExtraLabels: {
         driver_seat_heating: "Driver seat heat",
         driver_seat_ventilation: "Driver seat vent",
@@ -908,6 +1016,60 @@
       statsBtnLabel: "Statistieken",
       statsExpandBtn: "Grafieken & details",
       closeDialog: "Sluiten",
+      maintBtnLabel: "Onderhoud & terugroepacties",
+      maintDialogTitle: "Onderhoud en terugroepacties",
+      maintWarnRecallOne: "1 terugroepactie",
+      maintWarnRecallMany: "{n} terugroepacties",
+      maintWarnServiceOverdue: "Onderhoud verlopen",
+      maintWarnServiceDueSoon: "Onderhoud binnenkort",
+      maintWarnServiceKm: "Onderhoud over {km} km",
+      maintWarnServiceDays: "Onderhoud over {days} dagen",
+      maintRecallsTitle: "Terugroepacties & werkplaatsupdates",
+      maintRecallOkBadge: "Geen terugroepacties",
+      maintRecallNeverBadge: "Niet gecontroleerd",
+      maintRecallDisabledBadge: "Uitgeschakeld",
+      maintRecallErrorBadge: "Controlefout",
+      maintRecallRateLimited: "Limiet bereikt",
+      maintRecallInvalidVin: "Ongeldig VIN",
+      maintRecallCountLabel: "Gevonden campagnes",
+      maintRecallDurationLabel: "Geschatte duur",
+      maintRecallNoneMsg: "Geen openstaande terugroepacties of updates.",
+      maintRecallNoCacheMsg: "Nog geen controle uitgevoerd.",
+      maintRecallStaleWarn: "Laatste poging mislukt ({code}): laatst opgeslagen gegevens getoond.",
+      maintRecallLastCheck: "Laatste controle",
+      maintOpenPortal: "Officieel portaal",
+      maintProviderNoteIt: "Controle actief via officieel Lepas Italië-portaal.",
+      maintProviderNoteGeneric: "Officieel portaal ({country})",
+      maintRecallAutoLabel: "Automatische controle",
+      maintCheckNowBtn: "Nu controleren",
+      maintServiceTitle: "Gepland onderhoud",
+      maintStatusOk: "OK",
+      maintStatusDueSoon: "Binnenkort",
+      maintStatusOverdue: "Verlopen",
+      maintStatusUnknown: "Niet beschikbaar",
+      maintKmLabel: "Kilometers",
+      maintTimeLabel: "Tijd",
+      maintKmRemaining: "{km} km resterend",
+      maintKmOverdue: "+{km} km overschreden",
+      maintDaysRemaining: "{days} dagen resterend",
+      maintDaysOverdue: "{days} dagen verlopen",
+      maintTargetPrefix: "doel",
+      maintMissingDateHint: "Stel datum laatste onderhoud of registratie in",
+      maintRecordBtn: "Onderhoud registreren",
+      maintRecordConfirmTitle: "Onderhoud bevestigen?",
+      maintRecordConfirmHint: "Onderhoud vandaag registreren bij {odo}?",
+      maintRecordConfirmAction: "Registreren",
+      maintNoOdometerNote: "Kilometerstand niet beschikbaar: vernieuw telemetrie of vul km hieronder in.",
+      maintSettingsTitle: "Instellingen en laatste onderhoud",
+      maintFieldLastKm: "Laatste onderhoud (km)",
+      maintFieldLastDate: "Datum laatste onderhoud",
+      maintFieldIntervalKm: "Interval (km)",
+      maintFieldIntervalMonths: "Interval (maanden)",
+      maintFieldWarnKm: "Waarschuwing (km)",
+      maintFieldWarnDays: "Waarschuwing (dagen)",
+      maintSaveBtn: "Opslaan",
+      maintSavedMsg: "Opgeslagen ✓",
+      maintInvalidInput: "Controleer de ingevoerde waarden.",
       climateExtraLabels: {
         driver_seat_heating: "Stoel best. verw.",
         driver_seat_ventilation: "Stoel best. vent.",
@@ -971,6 +1133,16 @@
       return s.replace(/["'()\\<>\s]/g, encodeURIComponent);
     }
     return "";
+  }
+
+  function sanitizeHttpsUrl(url) {
+    if (url == null) return "";
+    var s = String(url).trim();
+    if (!/^https:\/\//i.test(s)) return "";
+    if (/[\x00-\x1f\x7f]/.test(s)) return "";
+    var rest = s.slice(8);
+    if (!rest || rest.charAt(0) === "/") return "";
+    return s.replace(/["'()\\<>\s]/g, encodeURIComponent);
   }
 
   function resolveColor(raw) {
@@ -1237,6 +1409,17 @@
     }
   }
 
+  function formatMaintDateTime(raw, lang) {
+    if (!raw || raw === "unknown" || raw === "unavailable") return "—";
+    var dt = new Date(raw);
+    if (isNaN(dt.getTime())) return String(raw);
+    try {
+      return dt.toLocaleString(lang || "en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    } catch (e) {
+      return formatTimestamp(raw, lang);
+    }
+  }
+
   function parseOutcomeTsMs(raw) {
     if (raw == null || raw === "") return NaN;
     if (typeof raw === "number") return isFinite(raw) ? raw : NaN;
@@ -1379,6 +1562,7 @@
     thermometer: '<path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a3.5 3.5 0 1 0 4 0z"/>',
     minus: '<line x1="5" y1="12" x2="19" y2="12"/>',
     plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
   };
 
   function svgIcon(name, cls) {
@@ -1981,7 +2165,7 @@
           if (cancelBtn) cancelBtn.disabled = flag;
         }
         if (host.shadowRoot) {
-          var resetBtns = host.shadowRoot.querySelectorAll("[data-stats-reset]");
+          var resetBtns = host.shadowRoot.querySelectorAll("[data-stats-reset], [data-maint-record]");
           for (var i = 0; i < resetBtns.length; i += 1) {
             resetBtns[i].disabled = flag;
           }
@@ -2322,6 +2506,135 @@
     return { isCharging: true, isFast: isFast, mode: isFast ? "fast" : "normal" };
   }
 
+  function resolveMaintenanceViewModel(ents, isOnFn, numFn, deadFn) {
+    var e = ents || {};
+    var rp = e.recallsPending || null;
+    var rc = e.recallsCount || null;
+    var rSw = e.recallCheckSw || null;
+    var rBtn = e.checkRecallsBtn || null;
+    var sDue = e.serviceDue || null;
+    var sKm = e.serviceRemKm || null;
+    var sDays = e.serviceRemDays || null;
+    var sBtn = e.recordServiceBtn || null;
+    var odo = e.odo || null;
+
+    var rpAttrs = (rp && rp.s && rp.s.attributes) ? rp.s.attributes : {};
+    var rcAttrs = (rc && rc.s && rc.s.attributes) ? rc.s.attributes : {};
+    var swAttrs = (rSw && rSw.s && rSw.s.attributes) ? rSw.s.attributes : {};
+    var dueAttrs = (sDue && sDue.s && sDue.s.attributes) ? sDue.s.attributes : {};
+    var kmAttrs = (sKm && sKm.s && sKm.s.attributes) ? sKm.s.attributes : {};
+    var daysAttrs = (sDays && sDays.s && sDays.s.attributes) ? sDays.s.attributes : {};
+
+    var hasRecalls = Boolean(rp || rc || rSw || rBtn);
+    var hasService = Boolean(sDue || sKm || sDays || sBtn);
+    var hasMaintenance = hasRecalls || hasService;
+
+    var recallCount = null;
+    if (rc && !deadFn(rc.s)) {
+      var rcNum = numFn(rc.s);
+      if (rcNum !== null) recallCount = Math.max(0, Math.round(rcNum));
+    }
+    if (recallCount === null && typeof rpAttrs.count === "number" && Number.isFinite(rpAttrs.count)) {
+      recallCount = Math.max(0, Math.round(rpAttrs.count));
+    }
+    if (recallCount === null && rp && !deadFn(rp.s)) {
+      recallCount = isOnFn(rp) ? 1 : 0;
+    }
+
+    var rawUpgrades = Array.isArray(rcAttrs.upgrades)
+      ? rcAttrs.upgrades
+      : (Array.isArray(rpAttrs.upgrades) ? rpAttrs.upgrades : []);
+    var recallUpgrades = [];
+    for (var ui = 0; ui < rawUpgrades.length && ui < 20; ui += 1) {
+      var uItem = rawUpgrades[ui];
+      if (!uItem || typeof uItem !== "object") continue;
+      var uTitle = uItem.title != null ? String(uItem.title).trim() : "";
+      if (!uTitle) continue;
+      var uType = uItem.type_label != null ? String(uItem.type_label).trim() : "";
+      recallUpgrades.push({ title: uTitle, typeLabel: uType });
+    }
+
+    var recallDuration = (rcAttrs.duration != null && String(rcAttrs.duration).trim())
+      ? String(rcAttrs.duration).trim()
+      : ((rpAttrs.duration != null && String(rpAttrs.duration).trim()) ? String(rpAttrs.duration).trim() : null);
+    var recallLastChecked = rcAttrs.last_ok_at || rpAttrs.last_checked || rcAttrs.last_attempt_at || null;
+    var recallCheckStatus = rcAttrs.check_status || rpAttrs.check_status || null;
+    var recallErrorCode = (rcAttrs.error_code != null && String(rcAttrs.error_code).trim())
+      ? String(rcAttrs.error_code).trim()
+      : null;
+    var recallProviderCountry = String(rcAttrs.provider_country || rpAttrs.provider_country || swAttrs.provider_country || "IT").trim().toUpperCase() || "IT";
+    var recallPortalUrl = sanitizeHttpsUrl(rcAttrs.portal_url || rpAttrs.portal_url || "");
+    var recallEnabled = rSw
+      ? isOnFn(rSw)
+      : (typeof rcAttrs.recall_enabled === "boolean" ? rcAttrs.recall_enabled : null);
+
+    var serviceStatus = dueAttrs.status || kmAttrs.status || daysAttrs.status || "unknown";
+    var dueReason = dueAttrs.due_reason || kmAttrs.due_reason || null;
+    var kmRemaining = (sKm && !deadFn(sKm.s))
+      ? numFn(sKm.s)
+      : (typeof dueAttrs.km_remaining === "number" && Number.isFinite(dueAttrs.km_remaining) ? dueAttrs.km_remaining : null);
+    var daysRemaining = (sDays && !deadFn(sDays.s))
+      ? numFn(sDays.s)
+      : ((typeof kmAttrs.days_remaining === "number" && Number.isFinite(kmAttrs.days_remaining))
+        ? kmAttrs.days_remaining
+        : (typeof dueAttrs.days_remaining === "number" && Number.isFinite(dueAttrs.days_remaining) ? dueAttrs.days_remaining : null));
+    var nextServiceKm = (typeof kmAttrs.next_service_km === "number" && Number.isFinite(kmAttrs.next_service_km)) ? kmAttrs.next_service_km : null;
+    var kmProgressPct = (typeof kmAttrs.km_progress_pct === "number" && Number.isFinite(kmAttrs.km_progress_pct)) ? Math.max(0, Math.min(100, kmAttrs.km_progress_pct)) : null;
+    var lastServiceKm = (typeof kmAttrs.last_service_km === "number" && Number.isFinite(kmAttrs.last_service_km)) ? kmAttrs.last_service_km : null;
+    var intervalKm = (typeof kmAttrs.interval_km === "number" && Number.isFinite(kmAttrs.interval_km)) ? kmAttrs.interval_km : null;
+    var warnKm = (typeof kmAttrs.warn_km === "number" && Number.isFinite(kmAttrs.warn_km)) ? kmAttrs.warn_km : null;
+
+    var lastServiceDate = (typeof kmAttrs.last_service_date === "string" && kmAttrs.last_service_date.trim())
+      ? kmAttrs.last_service_date.trim()
+      : ((typeof daysAttrs.last_service_date === "string" && daysAttrs.last_service_date.trim()) ? daysAttrs.last_service_date.trim() : null);
+    var nextServiceDate = (typeof kmAttrs.next_service_date === "string" && kmAttrs.next_service_date.trim())
+      ? kmAttrs.next_service_date.trim()
+      : ((typeof daysAttrs.next_service_date === "string" && daysAttrs.next_service_date.trim()) ? daysAttrs.next_service_date.trim() : null);
+    var daysProgressPct = (typeof kmAttrs.days_progress_pct === "number" && Number.isFinite(kmAttrs.days_progress_pct)) ? Math.max(0, Math.min(100, kmAttrs.days_progress_pct)) : null;
+    var intervalMonths = (typeof kmAttrs.interval_months === "number" && Number.isFinite(kmAttrs.interval_months))
+      ? kmAttrs.interval_months
+      : ((typeof daysAttrs.interval_months === "number" && Number.isFinite(daysAttrs.interval_months)) ? daysAttrs.interval_months : null);
+    var warnDays = (typeof kmAttrs.warn_days === "number" && Number.isFinite(kmAttrs.warn_days))
+      ? kmAttrs.warn_days
+      : ((typeof daysAttrs.warn_days === "number" && Number.isFinite(daysAttrs.warn_days)) ? daysAttrs.warn_days : null);
+
+    var odoNum = (odo && !deadFn(odo.s)) ? numFn(odo.s) : null;
+    var odoValid = odoNum !== null && odoNum > 0;
+
+    return {
+      hasRecalls: hasRecalls,
+      hasService: hasService,
+      hasMaintenance: hasMaintenance,
+      recallPendingOn: isOnFn(rp),
+      recallCount: recallCount,
+      recallUpgrades: recallUpgrades,
+      recallDuration: recallDuration,
+      recallLastChecked: recallLastChecked,
+      recallCheckStatus: recallCheckStatus,
+      recallErrorCode: recallErrorCode,
+      recallProviderCountry: recallProviderCountry,
+      recallPortalUrl: recallPortalUrl,
+      recallEnabled: recallEnabled,
+      serviceDueOn: isOnFn(sDue),
+      serviceStatus: serviceStatus,
+      dueReason: dueReason,
+      kmRemaining: kmRemaining,
+      daysRemaining: daysRemaining,
+      nextServiceKm: nextServiceKm,
+      kmProgressPct: kmProgressPct,
+      lastServiceKm: lastServiceKm,
+      intervalKm: intervalKm,
+      warnKm: warnKm,
+      lastServiceDate: lastServiceDate,
+      nextServiceDate: nextServiceDate,
+      daysProgressPct: daysProgressPct,
+      intervalMonths: intervalMonths,
+      warnDays: warnDays,
+      odoNum: odoNum,
+      odoValid: odoValid,
+    };
+  }
+
   function buildCommonCardCss() {
     return [
       ":host {",
@@ -2528,14 +2841,53 @@
       ".hero-meta { padding: 12px 14px; border-top: 1px solid var(--lp-border); background: var(--lp-surface); display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }",
       ".hero-meta[data-device] { cursor: pointer; }",
       ".hero-meta-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }",
+      ".hero-meta-actions { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }",
       ".hero-meta .stats-btn { background: var(--lp-elevated); }",
       ".hero-meta .stats-btn:hover { background: var(--lp-elevated-hover); }",
+      ".maint-btn { position: relative; }",
+      ".maint-btn-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--lp-elevated); background: var(--lp-amber); pointer-events: none; }",
+      ".maint-btn-dot.is-alert { background: var(--lp-coral); }",
+      ".maint-btn-dot.is-warn { background: var(--lp-amber); }",
       ".hero-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }",
       ".hero-title { font-size: 1.24rem; font-weight: 700; letter-spacing: -0.015em; line-height: 1.2; color: var(--lp-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
       ".hero-sub { font-size: 0.8rem; color: var(--lp-text-secondary); min-height: 1.2em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
       ".warns-row { display: flex; flex-wrap: wrap; gap: 6px; }",
       ".warn-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; min-height: 34px; border-radius: 8px; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.32); color: #FCA5A5; font-size: 0.78rem; font-weight: 600; cursor: pointer; }",
       ".warn-chip.is-amber { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.32); color: #FCD34D; }",
+      ".warn-chip--action { text-align: left; }",
+      ".warn-chip--action:hover { background: rgba(239, 68, 68, 0.22); border-color: rgba(239, 68, 68, 0.5); }",
+      ".warn-chip--action.is-amber:hover { background: rgba(245, 158, 11, 0.22); border-color: rgba(245, 158, 11, 0.5); }",
+      ".maint-dialog .stats-dialog-body { gap: 12px; }",
+      ".maint-section-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }",
+      ".maint-section-title { display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; font-weight: 700; color: var(--lp-text); }",
+      ".maint-summary-text { margin: 0; font-size: 0.82rem; color: var(--lp-text-secondary); line-height: 1.4; }",
+      ".maint-upgrades-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }",
+      ".maint-upgrade-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 9px; background: var(--lp-elevated); border: 1px solid var(--lp-border); font-size: 0.8rem; color: var(--lp-text); }",
+      ".maint-upgrade-title { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }",
+      ".maint-meta-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 0.74rem; color: var(--lp-text-secondary); }",
+      ".maint-portal-link { color: var(--lp-glacier); text-decoration: none; font-weight: 600; }",
+      ".maint-portal-link:hover { text-decoration: underline; }",
+      ".maint-provider-note { margin: 0; font-size: 0.72rem; color: var(--lp-text-muted); line-height: 1.35; }",
+      ".maint-actions-row { display: flex; flex-wrap: wrap; gap: 8px; }",
+      ".maint-actions-row .ctrl-btn { flex: 1 1 140px; min-width: 0; }",
+      ".maint-prog-block { display: flex; flex-direction: column; gap: 5px; }",
+      ".maint-prog-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.78rem; }",
+      ".maint-prog-lbl { color: var(--lp-text-secondary); font-weight: 600; }",
+      ".maint-prog-val { color: var(--lp-text); font-weight: 600; text-align: right; }",
+      ".maint-prog-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }",
+      ".maint-prog-fill { height: 100%; border-radius: 999px; background: var(--lp-emerald); }",
+      ".maint-prog-fill.is-amber { background: var(--lp-amber); }",
+      ".maint-prog-fill.is-coral { background: var(--lp-coral); }",
+      ".maint-helper-note { margin: 0; font-size: 0.75rem; color: var(--lp-text-secondary); line-height: 1.35; }",
+      ".maint-settings { border-top: 1px solid var(--lp-border); padding-top: 8px; }",
+      ".maint-settings-summary { cursor: pointer; font-size: 0.8rem; font-weight: 600; color: var(--lp-text); padding: 4px 0; }",
+      ".maint-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }",
+      ".maint-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }",
+      ".maint-field-lbl { font-size: 0.72rem; color: var(--lp-text-secondary); }",
+      ".maint-field .ctrl-input { width: 100%; min-width: 0; min-height: 40px; }",
+      ".maint-settings-footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 10px; }",
+      ".maint-save-status { font-size: 0.76rem; font-weight: 600; color: var(--lp-emerald); }",
+      "@container (max-width: 380px) { .maint-settings-grid { grid-template-columns: minmax(0, 1fr); } }",
       ".tabs-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--lp-surface); border: 1px solid var(--lp-border); border-radius: 12px; }",
       ".tab-btn { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 50px; min-width: 44px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--lp-text-secondary); font-size: 0.74rem; font-weight: 600; cursor: pointer; padding: 6px 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
       ".tab-btn:hover { color: var(--lp-text); background: rgba(255, 255, 255, 0.04); }",
@@ -3003,6 +3355,14 @@
       this._latestResetTargets = Object.create(null);
       this._statsOutsidePress = false;
       this._boundStatsDialog = null;
+      this._maintOpen = false;
+      this._maintOutsidePress = false;
+      this._boundMaintDialog = null;
+      this._maintErrorMsg = null;
+      this._maintSaveSuccess = false;
+      this._maintDirty = false;
+      this._maintDraft = null;
+      this._maintTargets = null;
       this._cmdTtlTimer = null;
       this._cooldowns = {};
       this._cooldownTimer = null;
@@ -3029,6 +3389,10 @@
       this._onStatsDialogCancel = this._handleStatsDialogCancel.bind(this);
       this._onStatsDialogPointerDown = this._handleStatsDialogPointerDown.bind(this);
       this._onStatsDialogPointerUp = this._handleStatsDialogPointerUp.bind(this);
+      this._onMaintDialogClose = this._handleMaintDialogClose.bind(this);
+      this._onMaintDialogCancel = this._handleMaintDialogCancel.bind(this);
+      this._onMaintDialogPointerDown = this._handleMaintDialogPointerDown.bind(this);
+      this._onMaintDialogPointerUp = this._handleMaintDialogPointerUp.bind(this);
       var isTimeInput = function (el) {
         return Boolean(el && el.tagName === "INPUT" && (el.type === "time" || (el.getAttribute && el.getAttribute("type") === "time")));
       };
@@ -3081,6 +3445,7 @@
       this._ensureShellListeners();
       this._dialogCtrl.bind();
       this._bindStatsDialog();
+      this._bindMaintDialog();
       if (this._hass) this._render(this._hass);
     }
 
@@ -3104,6 +3469,16 @@
       var statsDlg = this.shadowRoot ? this.shadowRoot.querySelector('[data-bind="statsDialog"]') : null;
       if (statsDlg) this._closeStatsDialogEl(statsDlg);
       this._unbindStatsDialog();
+      this._maintOpen = false;
+      this._maintOutsidePress = false;
+      this._maintErrorMsg = null;
+      this._maintSaveSuccess = false;
+      this._maintDirty = false;
+      this._maintDraft = null;
+      this._maintTargets = null;
+      var maintDlg = this.shadowRoot ? this.shadowRoot.querySelector('[data-bind="maintDialog"]') : null;
+      if (maintDlg) this._closeStatsDialogEl(maintDlg);
+      this._unbindMaintDialog();
     }
 
     _clearCmdTtlTimer() {
@@ -3389,6 +3764,8 @@
     }
 
     _openStatsDialog() {
+      if (this._dialogCtrl.inFlight) return;
+      if (this._maintOpen) this._closeMaintDialog();
       this._statsOpen = true;
       this._statsOutsidePress = false;
       this._bindStatsDialog();
@@ -3455,6 +3832,261 @@
       if (dlg && this._dialogCtrl.isPointerOutside(ev, dlg)) {
         this._closeStatsDialog();
       }
+    }
+
+    _openMaintDialog() {
+      if (this._dialogCtrl.inFlight) return;
+      if (this._statsOpen) this._closeStatsDialog();
+      this._maintOpen = true;
+      this._maintOutsidePress = false;
+      this._maintErrorMsg = null;
+      this._maintSaveSuccess = false;
+      this._bindMaintDialog();
+      var dlg = this.shadowRoot ? this.shadowRoot.querySelector('[data-bind="maintDialog"]') : null;
+      this._openStatsDialogEl(dlg);
+      if (this._hass) this._render(this._hass);
+    }
+
+    _closeMaintDialog() {
+      if (this._dialogCtrl.inFlight) return;
+      this._maintOpen = false;
+      this._maintOutsidePress = false;
+      this._maintErrorMsg = null;
+      this._maintSaveSuccess = false;
+      this._maintDirty = false;
+      this._maintDraft = null;
+      var dlg = this.shadowRoot ? this.shadowRoot.querySelector('[data-bind="maintDialog"]') : null;
+      this._closeStatsDialogEl(dlg);
+    }
+
+    _bindMaintDialog() {
+      var dlg = this.shadowRoot ? this.shadowRoot.querySelector('[data-bind="maintDialog"]') : null;
+      if (!dlg || dlg === this._boundMaintDialog) return;
+      this._unbindMaintDialog();
+      dlg.addEventListener("close", this._onMaintDialogClose);
+      dlg.addEventListener("cancel", this._onMaintDialogCancel);
+      dlg.addEventListener("pointerdown", this._onMaintDialogPointerDown);
+      dlg.addEventListener("pointerup", this._onMaintDialogPointerUp);
+      this._boundMaintDialog = dlg;
+    }
+
+    _unbindMaintDialog() {
+      if (!this._boundMaintDialog) return;
+      this._boundMaintDialog.removeEventListener("close", this._onMaintDialogClose);
+      this._boundMaintDialog.removeEventListener("cancel", this._onMaintDialogCancel);
+      this._boundMaintDialog.removeEventListener("pointerdown", this._onMaintDialogPointerDown);
+      this._boundMaintDialog.removeEventListener("pointerup", this._onMaintDialogPointerUp);
+      this._boundMaintDialog = null;
+    }
+
+    _handleMaintDialogClose() {
+      var dlg = this._boundMaintDialog || (this.shadowRoot ? this.shadowRoot.querySelector('[data-bind="maintDialog"]') : null);
+      if (dlg && this._isStatsDialogOpen(dlg)) return;
+      if (dlg && "returnValue" in dlg) dlg.returnValue = "";
+      this._maintOpen = false;
+      this._maintOutsidePress = false;
+      this._maintErrorMsg = null;
+      this._maintSaveSuccess = false;
+      this._maintDirty = false;
+      this._maintDraft = null;
+    }
+
+    _handleMaintDialogCancel(ev) {
+      if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+      if (this._dialogCtrl.isOpen() || this._dialogCtrl.inFlight) return;
+      this._closeMaintDialog();
+    }
+
+    _handleMaintDialogPointerDown(ev) {
+      if (this._dialogCtrl.isOpen() || this._dialogCtrl.inFlight) {
+        this._maintOutsidePress = false;
+        return;
+      }
+      var dlg = this._boundMaintDialog || (this.shadowRoot ? this.shadowRoot.querySelector('[data-bind="maintDialog"]') : null);
+      this._maintOutsidePress = this._isStatsDialogOpen(dlg) ? this._dialogCtrl.isPointerOutside(ev, dlg) : false;
+    }
+
+    _handleMaintDialogPointerUp(ev) {
+      var wasOutside = this._maintOutsidePress;
+      this._maintOutsidePress = false;
+      if (!wasOutside || this._dialogCtrl.isOpen() || this._dialogCtrl.inFlight) return;
+      var dlg = this._boundMaintDialog || (this.shadowRoot ? this.shadowRoot.querySelector('[data-bind="maintDialog"]') : null);
+      if (dlg && this._dialogCtrl.isPointerOutside(ev, dlg)) {
+        this._closeMaintDialog();
+      }
+    }
+
+    _handleMaintFieldEdit(field, el) {
+      this._maintDirty = true;
+      this._maintSaveSuccess = false;
+      if (!this._maintDraft) this._maintDraft = Object.create(null);
+      this._maintDraft[field] = String(el.value == null ? "" : el.value);
+    }
+
+    _syncMaintButtonsState() {
+      if (!this.shadowRoot) return;
+      var checkBtn = this.shadowRoot.querySelector('[data-bind="maintCheckBtn"]');
+      if (checkBtn) {
+        var chkBusy = this._pendingKeys.has("maint_check_recalls");
+        checkBtn.disabled = chkBusy;
+        checkBtn.classList.toggle("is-pending", chkBusy);
+      }
+      var togBtn = this.shadowRoot.querySelector('[data-bind="maintRecallToggleBtn"]');
+      if (togBtn) {
+        var togBusy = this._pendingKeys.has("maint_recall_toggle");
+        togBtn.disabled = togBusy;
+        togBtn.classList.toggle("is-pending", togBusy);
+      }
+      var recBtn = this.shadowRoot.querySelector('[data-bind="maintRecordBtn"]');
+      if (recBtn) {
+        var odoInvalid = !(this._maintTargets && this._maintTargets.odoValid);
+        var recBusy = this._pendingKeys.has("maint_record_service") || this._dialogCtrl.inFlight;
+        recBtn.disabled = odoInvalid || recBusy;
+        recBtn.classList.toggle("is-pending", recBusy);
+      }
+      var saveBtn = this.shadowRoot.querySelector('[data-bind="maintSaveBtn"]');
+      if (saveBtn) {
+        var saveBusy = this._pendingKeys.has("maint_update");
+        saveBtn.disabled = saveBusy;
+        saveBtn.classList.toggle("is-pending", saveBusy);
+      }
+    }
+
+    _callMaintService(domain, service, data, pendingKey, onSuccess) {
+      if (!this._hass || typeof this._hass.callService !== "function") return;
+      if (this._pendingKeys.has(pendingKey)) return;
+      var self = this;
+      var lang = getLang(this._hass);
+      var t = getTexts(lang);
+      this._maintErrorMsg = null;
+      this._maintSaveSuccess = false;
+      this._pendingKeys.add(pendingKey);
+      this._render(this._hass);
+
+      var handleErr = function (err) {
+        self._pendingKeys.delete(pendingKey);
+        self._maintErrorMsg = (err && err.message) ? String(err.message) : t.commandFailed;
+        if (self._hass) self._render(self._hass);
+      };
+
+      try {
+        Promise.resolve(this._hass.callService(domain, service, data)).then(
+          function () {
+            self._pendingKeys.delete(pendingKey);
+            if (typeof onSuccess === "function") onSuccess();
+            if (self._hass) self._render(self._hass);
+          },
+          handleErr
+        );
+      } catch (syncErr) {
+        handleErr(syncErr);
+      }
+    }
+
+    _openMaintRecordServiceDialog(actionEl) {
+      var targets = this._maintTargets;
+      if (!targets || !targets.recordServiceBtnId || !targets.odoValid || !this._hass) return;
+      var pendingKey = "maint_record_service";
+      if (this._pendingKeys.has(pendingKey) || this._dialogCtrl.inFlight) return;
+      var lang = getLang(this._hass);
+      var t = getTexts(lang);
+      var odoText = targets.odoDisplay || "—";
+      var self = this;
+      this._maintErrorMsg = null;
+      this._maintSaveSuccess = false;
+      this._dialogCtrl.open({
+        domain: "button",
+        service: "press",
+        data: { entity_id: targets.recordServiceBtnId },
+        confirmKey: pendingKey,
+        confirmLabel: t.maintRecordBtn,
+        dialogTitle: t.maintRecordConfirmTitle,
+        dialogHint: t.maintRecordConfirmHint.replace("{odo}", odoText),
+        confirmBtnText: t.maintRecordConfirmAction,
+        closeOnConfirmImmediate: false,
+        execute: function (pending, finalize) {
+          if (!pending || !self._hass || typeof self._hass.callService !== "function") {
+            finalize();
+            return;
+          }
+          var execLang = getLang(self._hass);
+          var execT = getTexts(execLang);
+          self._maintErrorMsg = null;
+          self._maintSaveSuccess = false;
+          self._pendingKeys.add(pending.pendingKey);
+          self._syncMaintButtonsState();
+
+          var settle = function (err) {
+            self._pendingKeys.delete(pending.pendingKey);
+            if (err) {
+              self._maintErrorMsg = (err && err.message) ? String(err.message) : execT.commandFailed;
+            }
+            finalize();
+            self._syncMaintButtonsState();
+            if (self._hass) self._render(self._hass);
+          };
+
+          try {
+            return Promise.resolve(self._hass.callService(pending.domain, pending.service, pending.data)).then(
+              function () { settle(null); },
+              function (err) { settle(err || new Error(execT.commandFailed)); }
+            );
+          } catch (syncErr) {
+            settle(syncErr);
+          }
+        },
+      }, t, actionEl);
+    }
+
+    _saveMaintSettings() {
+      if (!this._hass || !this.shadowRoot) return;
+      if (this._pendingKeys.has("maint_update")) return;
+      var lang = getLang(this._hass);
+      var t = getTexts(lang);
+      var root = this.shadowRoot;
+      var payload = {};
+      var targets = this._maintTargets;
+      if (targets && targets.updateEntityId) {
+        payload.entity_id = targets.updateEntityId;
+      } else if (this._currentEntryId) {
+        payload.entry_id = this._currentEntryId;
+      }
+
+      var dateEl = root.querySelector('[data-maint-input="last_service_date"]');
+      if (dateEl) {
+        var dateStr = String(dateEl.value == null ? "" : dateEl.value).trim();
+        if (dateStr !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+          this._maintErrorMsg = t.maintInvalidInput;
+          this._maintSaveSuccess = false;
+          this._render(this._hass);
+          return;
+        }
+        payload.last_service_date = dateStr;
+      }
+
+      var numFields = ["last_service_km", "interval_km", "interval_months", "warn_km", "warn_days"];
+      for (var i = 0; i < numFields.length; i += 1) {
+        var f = numFields[i];
+        var el = root.querySelector('[data-maint-input="' + f + '"]');
+        if (!el) continue;
+        var raw = String(el.value == null ? "" : el.value).trim();
+        if (raw === "") continue;
+        var parsed = Number(raw.replace(",", "."));
+        if (!Number.isFinite(parsed)) {
+          this._maintErrorMsg = t.maintInvalidInput;
+          this._maintSaveSuccess = false;
+          this._render(this._hass);
+          return;
+        }
+        payload[f] = parsed;
+      }
+
+      var self = this;
+      this._callMaintService("lepas", "update_maintenance", payload, "maint_update", function () {
+        self._maintDirty = false;
+        self._maintDraft = null;
+        self._maintSaveSuccess = true;
+      });
     }
 
     _handleChartInteraction(barEl) {
@@ -3555,6 +4187,10 @@
           if (!this._dialogCtrl.isOpen() && !this._dialogCtrl.inFlight) {
             this._closeStatsDialog();
           }
+        } else if (dAction === "close-maint") {
+          if (!this._dialogCtrl.isOpen() && !this._dialogCtrl.inFlight) {
+            this._closeMaintDialog();
+          }
         } else if (dAction === "confirm") {
           if (!dialogActEl.disabled && !this._dialogCtrl.inFlight) {
             this._confirmPendingDialogAction();
@@ -3568,7 +4204,11 @@
       var dismiss = target.closest("[data-dismiss-error]");
       if (dismiss) {
         ev.stopPropagation();
-        this._errorMsg = null;
+        if (dismiss.getAttribute("data-dismiss-error") === "maint") {
+          this._maintErrorMsg = null;
+        } else {
+          this._errorMsg = null;
+        }
         if (this._hass) this._render(this._hass);
         return;
       }
@@ -3827,6 +4467,13 @@
         this._handleChartInteraction(barEl);
         return;
       }
+      var actionKeyEl = target.closest("[data-action-id]");
+      if (actionKeyEl) {
+        if (actionKeyEl.disabled || (actionKeyEl.hasAttribute && actionKeyEl.hasAttribute("disabled"))) return;
+        ev.preventDefault();
+        this._triggerAction(actionKeyEl.getAttribute("data-action-id"), actionKeyEl);
+        return;
+      }
       var actionable = target.closest("[data-e], [data-device]");
       if (!actionable) return;
       ev.preventDefault();
@@ -3840,6 +4487,11 @@
     _handleInput(ev) {
       var target = ev && ev.target;
       if (!target || !target.getAttribute) return;
+      var maintField = target.getAttribute("data-maint-input");
+      if (maintField) {
+        this._handleMaintFieldEdit(maintField, target);
+        return;
+      }
       var entId = target.getAttribute("data-entity-input");
       if (!entId || !this._hass) return;
       if (this._chargeEntities && entId === this._chargeEntities.chgStartTimeId) {
@@ -3855,6 +4507,11 @@
     _handleChange(ev) {
       var target = ev.target;
       if (!target || !target.getAttribute) return;
+      var maintField = target.getAttribute("data-maint-input");
+      if (maintField) {
+        this._handleMaintFieldEdit(maintField, target);
+        return;
+      }
       var entId = target.getAttribute("data-entity-input");
       if (!entId || !this._hass) return;
       var domain = entId.slice(0, entId.indexOf("."));
@@ -3970,6 +4627,37 @@
       if (actionEl && (actionEl.disabled || (actionEl.hasAttribute && actionEl.hasAttribute("disabled")))) return;
       if (actionId === "open_stats") {
         this._openStatsDialog();
+        return;
+      }
+      if (actionId === "open_maintenance") {
+        this._openMaintDialog();
+        return;
+      }
+      if (actionId === "maint_recall_toggle") {
+        var mt = this._maintTargets;
+        if (mt && mt.recallCheckId) {
+          this._callMaintService(
+            "switch",
+            mt.recallCheckOn ? "turn_off" : "turn_on",
+            { entity_id: mt.recallCheckId },
+            "maint_recall_toggle"
+          );
+        }
+        return;
+      }
+      if (actionId === "maint_check_recalls") {
+        var mtChk = this._maintTargets;
+        if (mtChk && mtChk.checkRecallsId) {
+          this._callMaintService("button", "press", { entity_id: mtChk.checkRecallsId }, "maint_check_recalls");
+        }
+        return;
+      }
+      if (actionId === "maint_record_service") {
+        this._openMaintRecordServiceDialog(actionEl);
+        return;
+      }
+      if (actionId === "maint_save_settings") {
+        this._saveMaintSettings();
         return;
       }
       var lookupKey = actionId;
@@ -4461,8 +5149,78 @@
         consumption: resetConsBtn,
       };
 
+      // Maintenance & VIN recall entities (multi-vehicle via _findDomain)
+      var recallsPending = this._findDomain(items, "binary_sensor", "recalls_pending");
+      var recallsCount = this._findDomain(items, "sensor", "recalls_count");
+      var recallCheckSw = this._findDomain(items, "switch", "recall_check");
+      var checkRecallsBtn = this._findDomain(items, "button", "check_recalls");
+      var serviceDue = this._findDomain(items, "binary_sensor", "service_due");
+      var serviceRemKm = this._findDomain(items, "sensor", "service_remaining_km");
+      var serviceRemDays = this._findDomain(items, "sensor", "service_remaining_days");
+      var recordServiceBtn = this._findDomain(items, "button", "record_service");
+
+      var maintVm = resolveMaintenanceViewModel(
+        {
+          recallsPending: recallsPending,
+          recallsCount: recallsCount,
+          recallCheckSw: recallCheckSw,
+          checkRecallsBtn: checkRecallsBtn,
+          serviceDue: serviceDue,
+          serviceRemKm: serviceRemKm,
+          serviceRemDays: serviceRemDays,
+          recordServiceBtn: recordServiceBtn,
+          odo: odo,
+        },
+        this._isOn.bind(this),
+        this._num.bind(this),
+        this._dead.bind(this)
+      );
+      this._maintTargets = {
+        recallCheckId: recallCheckSw ? recallCheckSw.id : null,
+        recallCheckOn: Boolean(recallCheckSw && this._isOn(recallCheckSw)),
+        checkRecallsId: checkRecallsBtn ? checkRecallsBtn.id : null,
+        recordServiceBtnId: recordServiceBtn ? recordServiceBtn.id : null,
+        odoValid: maintVm.odoValid,
+        odoDisplay: maintVm.odoValid && odo ? this._disp(odo.s) : null,
+        updateEntityId: (serviceRemKm && serviceRemKm.id) ||
+          (serviceRemDays && serviceRemDays.id) ||
+          (serviceDue && serviceDue.id) ||
+          (recordServiceBtn && recordServiceBtn.id) ||
+          (odo && odo.id) ||
+          null,
+      };
+
       // Warnings
       var warns = [];
+      if (maintVm.recallPendingOn) {
+        var rCnt = (maintVm.recallCount !== null && maintVm.recallCount > 0) ? maintVm.recallCount : 1;
+        warns.push({
+          key: "recall:" + (recallsPending ? recallsPending.id : "recalls"),
+          actionId: "open_maintenance",
+          text: rCnt === 1 ? t.maintWarnRecallOne : t.maintWarnRecallMany.replace("{n}", String(rCnt)),
+          amber: false,
+        });
+      }
+      if (maintVm.serviceDueOn) {
+        var svcWarnText = t.maintWarnServiceDueSoon;
+        var svcWarnAmber = true;
+        if (maintVm.serviceStatus === "overdue") {
+          svcWarnText = t.maintWarnServiceOverdue;
+          svcWarnAmber = false;
+        } else if (maintVm.dueReason === "date" && maintVm.daysRemaining !== null) {
+          svcWarnText = t.maintWarnServiceDays.replace("{days}", String(Math.max(0, Math.round(maintVm.daysRemaining))));
+        } else if (maintVm.kmRemaining !== null && (maintVm.dueReason === "km" || maintVm.dueReason === "both" || maintVm.daysRemaining === null)) {
+          svcWarnText = t.maintWarnServiceKm.replace("{km}", String(Math.max(0, Math.round(maintVm.kmRemaining))));
+        } else if (maintVm.daysRemaining !== null) {
+          svcWarnText = t.maintWarnServiceDays.replace("{days}", String(Math.max(0, Math.round(maintVm.daysRemaining))));
+        }
+        warns.push({
+          key: "service:" + (serviceDue ? serviceDue.id : "service"),
+          actionId: "open_maintenance",
+          text: svcWarnText,
+          amber: svcWarnAmber,
+        });
+      }
       items.filter(function (r) {
         return r.domain === "binary_sensor" && /tire.*warning|tyre.*warning/.test(r.key) && r.s && r.s.state === "on";
       }).forEach(function (r) {
@@ -4685,10 +5443,13 @@
         var activeEl = this.shadowRoot.activeElement;
         var activeUid = activeEl && activeEl.getAttribute ? activeEl.getAttribute("data-uid") : null;
         var activeVal = (activeEl && activeEl.tagName === "INPUT") ? activeEl.value : null;
+        var maintDetEl = this.shadowRoot.querySelector('[data-bind="maintSettings"]');
+        var maintDetWasOpen = Boolean(maintDetEl && (maintDetEl.open || (maintDetEl.hasAttribute && maintDetEl.hasAttribute("open"))));
 
         this._dialogCtrl.close();
         this._dialogCtrl.unbind();
         this._unbindStatsDialog();
+        this._unbindMaintDialog();
         this._lastStatsChartSig = "";
         this._lastWarnSig = "";
 
@@ -4785,8 +5546,19 @@
           hybCons1000: hybCons1000,
           hybConsStart: hybConsStart,
           resetConsBtn: resetConsBtn,
+          hasMaintenance: maintVm.hasMaintenance,
+          hasRecalls: maintVm.hasRecalls,
+          hasService: maintVm.hasService,
+          recallCheckSw: recallCheckSw,
+          checkRecallsBtn: checkRecallsBtn,
+          recordServiceBtn: recordServiceBtn,
         });
         this._lastStructKey = structKey;
+
+        if (maintDetWasOpen) {
+          var rebuiltMaintDet = this.shadowRoot.querySelector('[data-bind="maintSettings"]');
+          if (rebuiltMaintDet) rebuiltMaintDet.setAttribute("open", "");
+        }
 
         if (activeUid) {
           var restored = this.shadowRoot.querySelector('[data-uid="' + activeUid + '"]');
@@ -4803,6 +5575,10 @@
       if (this._statsOpen) {
         this._openStatsDialogEl(this.shadowRoot.querySelector('[data-bind="statsDialog"]'));
       }
+      this._bindMaintDialog();
+      if (this._maintOpen) {
+        this._openStatsDialogEl(this.shadowRoot.querySelector('[data-bind="maintDialog"]'));
+      }
 
       // Always patch live values, classes, SVG offsets, pending states, and non-focused inputs
       this._applyBindings(hass, {
@@ -4813,6 +5589,10 @@
         title: title,
         deviceRe: deviceRe,
         warns: warns,
+        maintVm: maintVm,
+        recallCheckSw: recallCheckSw,
+        checkRecallsBtn: checkRecallsBtn,
+        recordServiceBtn: recordServiceBtn,
         conn: conn,
         atHome: atHome,
         awake: awake,
@@ -4982,9 +5762,17 @@
                 "</div>" +
                 '<div class="hero-sub" data-bind="heroSub"></div>' +
               "</div>" +
-              '<button type="button" class="stats-btn" data-action-id="open_stats" data-bind="statsBtn" aria-label="' + self._h(t.statsBtnLabel) + '" title="' + self._h(t.statsCardDefaultTitle) + '">' +
-                svgIcon("chart", "btn-ico") +
-              "</button>" +
+              '<div class="hero-meta-actions">' +
+                (ctx.hasMaintenance
+                  ? ('<button type="button" class="stats-btn maint-btn" data-action-id="open_maintenance" data-bind="maintBtn" aria-label="' + self._h(t.maintBtnLabel) + '" title="' + self._h(t.maintDialogTitle) + '">' +
+                      svgIcon("wrench", "btn-ico") +
+                      '<span class="maint-btn-dot hidden" data-bind="maintBtnDot" aria-hidden="true" hidden></span>' +
+                    "</button>")
+                  : "") +
+                '<button type="button" class="stats-btn" data-action-id="open_stats" data-bind="statsBtn" aria-label="' + self._h(t.statsBtnLabel) + '" title="' + self._h(t.statsCardDefaultTitle) + '">' +
+                  svgIcon("chart", "btn-ico") +
+                "</button>" +
+              "</div>" +
             "</div>" +
           "</div>" +
           '<div class="warns-row hidden" data-bind="warnsRow" hidden></div>' +
@@ -5708,6 +6496,97 @@
         }
       }
 
+      var maintRecallsHtml = ctx.hasRecalls ? (
+        '<section class="surface" data-bind="maintRecallsSection">' +
+          '<div class="maint-section-hdr">' +
+            '<span class="maint-section-title">' + svgIcon("shield", "sec-ico") + "<span>" + self._h(t.maintRecallsTitle) + "</span></span>" +
+            '<span class="badge" data-bind="maintRecallBadge"></span>' +
+          "</div>" +
+          '<p class="maint-summary-text" data-bind="maintRecallSummary"></p>' +
+          '<p class="maint-helper-note hidden" data-bind="maintRecallWarnNote" hidden></p>' +
+          '<ul class="maint-upgrades-list hidden" data-bind="maintRecallUpgrades" hidden></ul>' +
+          '<div class="maint-meta-row">' +
+            '<span>' + self._h(t.maintRecallLastCheck) + ': <strong class="num" data-bind="maintRecallLastCheckVal">—</strong></span>' +
+            '<span data-bind="maintPortalLinkWrap"></span>' +
+          "</div>" +
+          '<p class="maint-provider-note" data-bind="maintProviderNote"></p>' +
+          ((ctx.recallCheckSw || ctx.checkRecallsBtn)
+            ? ('<div class="maint-actions-row">' +
+                (ctx.recallCheckSw
+                  ? '<button type="button" class="ctrl-btn" data-action-id="maint_recall_toggle" data-bind="maintRecallToggleBtn" aria-pressed="false"></button>'
+                  : "") +
+                (ctx.checkRecallsBtn
+                  ? '<button type="button" class="ctrl-btn is-primary" data-action-id="maint_check_recalls" data-bind="maintCheckBtn">' + svgIcon("refresh", "btn-ico") + "<span>" + self._h(t.maintCheckNowBtn) + "</span></button>"
+                  : "") +
+              "</div>")
+            : "") +
+        "</section>"
+      ) : "";
+
+      var maintServiceHtml = ctx.hasService ? (
+        '<section class="surface" data-bind="maintServiceSection">' +
+          '<div class="maint-section-hdr">' +
+            '<span class="maint-section-title">' + svgIcon("wrench", "sec-ico") + "<span>" + self._h(t.maintServiceTitle) + "</span></span>" +
+            '<span class="badge" data-bind="maintServiceBadge"></span>' +
+          "</div>" +
+          '<div class="maint-prog-block" data-bind="maintKmRow">' +
+            '<div class="maint-prog-hdr">' +
+              '<span class="maint-prog-lbl">' + self._h(t.maintKmLabel) + "</span>" +
+              '<span class="maint-prog-val num" data-bind="maintKmText">—</span>' +
+            "</div>" +
+            '<div class="maint-prog-track" data-bind="maintKmBarWrap"><div class="maint-prog-fill" data-bind="maintKmBar"></div></div>' +
+          "</div>" +
+          '<div class="maint-prog-block" data-bind="maintDaysRow">' +
+            '<div class="maint-prog-hdr">' +
+              '<span class="maint-prog-lbl">' + self._h(t.maintTimeLabel) + "</span>" +
+              '<span class="maint-prog-val num" data-bind="maintDaysText">—</span>' +
+            "</div>" +
+            '<div class="maint-prog-track" data-bind="maintDaysBarWrap"><div class="maint-prog-fill" data-bind="maintDaysBar"></div></div>' +
+          "</div>" +
+          (ctx.recordServiceBtn
+            ? ('<button type="button" class="ctrl-btn is-primary" data-action-id="maint_record_service" data-maint-record="1" data-bind="maintRecordBtn">' +
+                svgIcon("check", "btn-ico") + "<span>" + self._h(t.maintRecordBtn) + "</span>" +
+              "</button>" +
+              '<p class="maint-helper-note hidden" data-bind="maintRecordDisabledNote" hidden>' + self._h(t.maintNoOdometerNote) + "</p>")
+            : "") +
+          '<details class="maint-settings" data-bind="maintSettings">' +
+            '<summary class="maint-settings-summary">' + self._h(t.maintSettingsTitle) + "</summary>" +
+            '<div class="maint-settings-grid">' +
+              '<label class="maint-field"><span class="maint-field-lbl">' + self._h(t.maintFieldLastKm) + '</span><input type="number" class="ctrl-input num" data-maint-input="last_service_km" data-uid="maint:last_service_km" min="0" max="2000000" step="0.1"></label>' +
+              '<label class="maint-field"><span class="maint-field-lbl">' + self._h(t.maintFieldLastDate) + '</span><input type="date" class="ctrl-input num" data-maint-input="last_service_date" data-uid="maint:last_service_date"></label>' +
+              '<label class="maint-field"><span class="maint-field-lbl">' + self._h(t.maintFieldIntervalKm) + '</span><input type="number" class="ctrl-input num" data-maint-input="interval_km" data-uid="maint:interval_km" min="1000" max="100000" step="500"></label>' +
+              '<label class="maint-field"><span class="maint-field-lbl">' + self._h(t.maintFieldIntervalMonths) + '</span><input type="number" class="ctrl-input num" data-maint-input="interval_months" data-uid="maint:interval_months" min="1" max="60" step="1"></label>' +
+              '<label class="maint-field"><span class="maint-field-lbl">' + self._h(t.maintFieldWarnKm) + '</span><input type="number" class="ctrl-input num" data-maint-input="warn_km" data-uid="maint:warn_km" min="0" max="10000" step="100"></label>' +
+              '<label class="maint-field"><span class="maint-field-lbl">' + self._h(t.maintFieldWarnDays) + '</span><input type="number" class="ctrl-input num" data-maint-input="warn_days" data-uid="maint:warn_days" min="0" max="180" step="1"></label>' +
+            "</div>" +
+            '<div class="maint-settings-footer">' +
+              '<span class="maint-save-status hidden" data-bind="maintSaveStatus" hidden>' + self._h(t.maintSavedMsg) + "</span>" +
+              '<button type="button" class="ctrl-btn is-primary" data-action-id="maint_save_settings" data-bind="maintSaveBtn">' + self._h(t.maintSaveBtn) + "</button>" +
+            "</div>" +
+          "</details>" +
+        "</section>"
+      ) : "";
+
+      var maintDialogHtml = ctx.hasMaintenance ? (
+        '<dialog class="stats-dialog maint-dialog" data-bind="maintDialog" aria-labelledby="lp-maint-title">' +
+          '<div class="stats-dialog-header">' +
+            '<h2 id="lp-maint-title" class="stats-dialog-title">' +
+              svgIcon("wrench", "sec-ico") +
+              '<span data-bind="maintTitle">' + self._h(t.maintDialogTitle) + "</span>" +
+            "</h2>" +
+            '<button type="button" class="stats-dialog-close" data-dialog-action="close-maint" aria-label="' + self._h(t.closeDialog) + '" title="' + self._h(t.closeDialog) + '">×</button>' +
+          "</div>" +
+          '<div class="stats-dialog-body">' +
+            '<div class="error-banner hidden" role="alert" data-bind="maintErrorBanner" hidden>' +
+              '<span data-bind="maintErrorText"></span>' +
+              '<button type="button" class="error-dismiss" data-dismiss-error="maint" aria-label="Dismiss">×</button>' +
+            "</div>" +
+            maintRecallsHtml +
+            maintServiceHtml +
+          "</div>" +
+        "</dialog>"
+      ) : "";
+
       var leftColClass = cockpitStatsHtml ? "cockpit-left has-cockpit-stats" : "cockpit-left";
       return "<style>" + buildStyles() + "</style>" +
         '<ha-card data-layout="' + self._h(cfg.layout) + '">' +
@@ -5716,6 +6595,7 @@
             '<div class="cockpit-right">' + tabsHtml + climateHtml + chargingHtml + securityHtml + "</div>" +
           "</div>" +
           statsDialogHtml +
+          maintDialogHtml +
           buildConfirmDialogHtml(t, "lp-confirm-title") +
         "</ha-card>";
     }
@@ -5851,13 +6731,18 @@
       // Incremental warnings (avoids full DOM rebuild on transient alerts)
       var warns = Array.isArray(vm.warns) ? vm.warns : [];
       var nextWarnSig = warns.map(function (w) {
-        return w.id + ":" + (w.amber ? "1" : "0") + ":" + w.text;
+        var prefix = w.actionId ? ("act:" + w.actionId + ":" + (w.key || "")) : w.id;
+        return prefix + ":" + (w.amber ? "1" : "0") + ":" + w.text;
       }).join("|");
       var warnsRow = root.querySelector('[data-bind="warnsRow"]');
       if (warnsRow && nextWarnSig !== this._lastWarnSig) {
         this._lastWarnSig = nextWarnSig;
         if (warns.length) {
           warnsRow.innerHTML = warns.map(function (w) {
+            if (w.actionId) {
+              return '<button type="button" class="warn-chip warn-chip--action' + (w.amber ? " is-amber" : "") + '" data-action-id="' +
+                self._h(w.actionId) + '">' + self._h(w.text) + "</button>";
+            }
             return '<div class="warn-chip' + (w.amber ? " is-amber" : "") + '" role="button" tabindex="0" data-e="' +
               self._h(w.id) + '">' + self._h(w.text) + "</div>";
           }).join("");
@@ -7375,6 +8260,240 @@
 
       if (vm.hasAnyCons || root.querySelector('[data-stats-mirror="consEvRow"]')) {
         applyConsumptionBindings(root, hass, this._consUnitModes, vm);
+      }
+
+      // Maintenance & VIN recall dialog bindings
+      var mvm = vm.maintVm;
+      if (mvm && mvm.hasMaintenance) {
+        var maintBtnEl = root.querySelector('[data-bind="maintBtn"]');
+        if (maintBtnEl) {
+          maintBtnEl.setAttribute("aria-label", t.maintBtnLabel);
+          maintBtnEl.setAttribute("title", t.maintDialogTitle);
+          maintBtnEl.disabled = false;
+          maintBtnEl.classList.remove("is-car-in-use");
+        }
+        var maintDotEl = root.querySelector('[data-bind="maintBtnDot"]');
+        if (maintDotEl) {
+          var mAlert = mvm.recallPendingOn || mvm.serviceStatus === "overdue";
+          var mWarn = !mAlert && (mvm.serviceStatus === "due_soon" || mvm.serviceDueOn);
+          maintDotEl.classList.toggle("is-alert", mAlert);
+          maintDotEl.classList.toggle("is-warn", mWarn);
+          maintDotEl.classList.toggle("hidden", !(mAlert || mWarn));
+          maintDotEl.hidden = !(mAlert || mWarn);
+        }
+        var maintErrBanner = root.querySelector('[data-bind="maintErrorBanner"]');
+        var maintErrText = root.querySelector('[data-bind="maintErrorText"]');
+        if (maintErrBanner && maintErrText) {
+          var hasMaintErr = Boolean(this._maintErrorMsg);
+          maintErrBanner.classList.toggle("hidden", !hasMaintErr);
+          maintErrBanner.hidden = !hasMaintErr;
+          maintErrText.textContent = this._maintErrorMsg || "";
+        }
+
+        if (mvm.hasRecalls) {
+          var rcBadge = root.querySelector('[data-bind="maintRecallBadge"]');
+          if (rcBadge) {
+            rcBadge.className = "badge";
+            if (mvm.recallCount !== null && mvm.recallCount > 0) {
+              rcBadge.classList.add("is-coral");
+              rcBadge.textContent = mvm.recallCount === 1
+                ? t.maintWarnRecallOne
+                : t.maintWarnRecallMany.replace("{n}", String(mvm.recallCount));
+            } else if (mvm.recallCount === 0) {
+              rcBadge.classList.add("is-emerald");
+              rcBadge.textContent = t.maintRecallOkBadge;
+            } else if (mvm.recallCheckStatus === "rate_limited" || mvm.recallErrorCode === "rate_limited") {
+              rcBadge.textContent = t.maintRecallRateLimited;
+            } else if (mvm.recallCheckStatus === "invalid_vin" || mvm.recallErrorCode === "invalid_vin") {
+              rcBadge.textContent = t.maintRecallInvalidVin;
+            } else if (mvm.recallCheckStatus === "error" || mvm.recallErrorCode) {
+              rcBadge.textContent = t.maintRecallErrorBadge;
+            } else if (mvm.recallEnabled === false) {
+              rcBadge.textContent = t.maintRecallDisabledBadge;
+            } else {
+              rcBadge.textContent = t.maintRecallNeverBadge;
+            }
+          }
+          var rcSummary = root.querySelector('[data-bind="maintRecallSummary"]');
+          if (rcSummary) {
+            if (mvm.recallCount !== null && mvm.recallCount > 0) {
+              var sParts = [t.maintRecallCountLabel + ": " + mvm.recallCount];
+              if (mvm.recallDuration) sParts.push(t.maintRecallDurationLabel + ": " + mvm.recallDuration);
+              rcSummary.textContent = sParts.join(" · ");
+            } else if (mvm.recallCount === 0) {
+              rcSummary.textContent = t.maintRecallNoneMsg;
+            } else {
+              rcSummary.textContent = mvm.recallErrorCode
+                ? (t.maintRecallErrorBadge + " (" + mvm.recallErrorCode + ")")
+                : t.maintRecallNoCacheMsg;
+            }
+          }
+          var rcWarnNote = root.querySelector('[data-bind="maintRecallWarnNote"]');
+          if (rcWarnNote) {
+            var showStaleWarn = Boolean(mvm.recallCount !== null && mvm.recallCheckStatus && mvm.recallCheckStatus !== "ok");
+            rcWarnNote.classList.toggle("hidden", !showStaleWarn);
+            rcWarnNote.hidden = !showStaleWarn;
+            rcWarnNote.textContent = showStaleWarn
+              ? t.maintRecallStaleWarn.replace("{code}", mvm.recallErrorCode || mvm.recallCheckStatus)
+              : "";
+          }
+          var upgList = root.querySelector('[data-bind="maintRecallUpgrades"]');
+          if (upgList) {
+            if (mvm.recallUpgrades.length) {
+              upgList.innerHTML = mvm.recallUpgrades.map(function (u) {
+                return '<li class="maint-upgrade-item">' +
+                  '<span class="maint-upgrade-title">' + self._h(u.title) + "</span>" +
+                  (u.typeLabel ? '<span class="badge maint-upgrade-type">' + self._h(u.typeLabel) + "</span>" : "") +
+                "</li>";
+              }).join("");
+              upgList.classList.remove("hidden");
+              upgList.hidden = false;
+            } else {
+              upgList.innerHTML = "";
+              upgList.classList.add("hidden");
+              upgList.hidden = true;
+            }
+          }
+          var lastChkEl = root.querySelector('[data-bind="maintRecallLastCheckVal"]');
+          if (lastChkEl) lastChkEl.textContent = formatMaintDateTime(mvm.recallLastChecked, vm.lang);
+          var portalWrap = root.querySelector('[data-bind="maintPortalLinkWrap"]');
+          if (portalWrap) {
+            if (mvm.recallPortalUrl) {
+              portalWrap.innerHTML = '<a class="maint-portal-link" data-bind="maintPortalLink" href="' +
+                self._h(mvm.recallPortalUrl) + '" target="_blank" rel="noopener noreferrer">' +
+                self._h(t.maintOpenPortal) + "</a>";
+            } else {
+              portalWrap.innerHTML = "";
+            }
+          }
+          var provNoteEl = root.querySelector('[data-bind="maintProviderNote"]');
+          if (provNoteEl) {
+            provNoteEl.textContent = mvm.recallProviderCountry === "IT"
+              ? t.maintProviderNoteIt
+              : t.maintProviderNoteGeneric.replace("{country}", mvm.recallProviderCountry);
+          }
+          var rcTogBtn = root.querySelector('[data-bind="maintRecallToggleBtn"]');
+          if (rcTogBtn && vm.recallCheckSw) {
+            var rcOn = this._isOn(vm.recallCheckSw);
+            rcTogBtn.classList.toggle("is-emerald", rcOn);
+            rcTogBtn.setAttribute("aria-pressed", rcOn ? "true" : "false");
+            var rcTogText = t.maintRecallAutoLabel + ": " + (rcOn ? t.on : t.off);
+            if (rcTogBtn.getAttribute("data-btn-sig") !== rcTogText) {
+              rcTogBtn.setAttribute("data-btn-sig", rcTogText);
+              rcTogBtn.innerHTML = svgIcon("shield", "btn-ico") + "<span>" + self._h(rcTogText) + "</span>";
+            }
+          }
+        }
+
+        if (mvm.hasService) {
+          var svcBadge = root.querySelector('[data-bind="maintServiceBadge"]');
+          if (svcBadge) {
+            svcBadge.className = "badge";
+            if (mvm.serviceStatus === "overdue") {
+              svcBadge.classList.add("is-coral");
+              svcBadge.textContent = t.maintStatusOverdue;
+            } else if (mvm.serviceStatus === "due_soon") {
+              svcBadge.classList.add("is-amber");
+              svcBadge.textContent = t.maintStatusDueSoon;
+            } else if (mvm.serviceStatus === "ok") {
+              svcBadge.classList.add("is-emerald");
+              svcBadge.textContent = t.maintStatusOk;
+            } else {
+              svcBadge.textContent = t.maintStatusUnknown;
+            }
+          }
+          var kmTxt = root.querySelector('[data-bind="maintKmText"]');
+          var kmBarWrap = root.querySelector('[data-bind="maintKmBarWrap"]');
+          var kmBar = root.querySelector('[data-bind="maintKmBar"]');
+          if (kmTxt) {
+            if (mvm.kmRemaining !== null) {
+              var kmLabel = mvm.kmRemaining <= 0
+                ? t.maintKmOverdue.replace("{km}", String(Math.abs(Math.round(mvm.kmRemaining))))
+                : t.maintKmRemaining.replace("{km}", String(Math.round(mvm.kmRemaining)));
+              kmTxt.textContent = mvm.nextServiceKm !== null
+                ? (kmLabel + " · " + t.maintTargetPrefix + " " + Math.round(mvm.nextServiceKm) + " km")
+                : kmLabel;
+            } else {
+              kmTxt.textContent = mvm.nextServiceKm !== null
+                ? ("— · " + t.maintTargetPrefix + " " + Math.round(mvm.nextServiceKm) + " km")
+                : "—";
+            }
+          }
+          if (kmBarWrap && kmBar) {
+            var showKmBar = mvm.kmProgressPct !== null;
+            kmBarWrap.classList.toggle("hidden", !showKmBar);
+            kmBarWrap.hidden = !showKmBar;
+            if (showKmBar) {
+              kmBar.style.setProperty("width", mvm.kmProgressPct.toFixed(0) + "%");
+              var kmOver = mvm.kmRemaining !== null && mvm.kmRemaining <= 0;
+              var kmWarn = !kmOver && mvm.kmRemaining !== null && mvm.warnKm !== null && mvm.kmRemaining <= mvm.warnKm;
+              kmBar.classList.toggle("is-coral", kmOver);
+              kmBar.classList.toggle("is-amber", kmWarn);
+            }
+          }
+
+          var daysTxt = root.querySelector('[data-bind="maintDaysText"]');
+          var daysBarWrap = root.querySelector('[data-bind="maintDaysBarWrap"]');
+          var daysBar = root.querySelector('[data-bind="maintDaysBar"]');
+          var hasDateTarget = Boolean(mvm.lastServiceDate) && mvm.daysRemaining !== null;
+          if (daysTxt) {
+            if (hasDateTarget) {
+              var dLabel = mvm.daysRemaining <= 0
+                ? t.maintDaysOverdue.replace("{days}", String(Math.abs(Math.round(mvm.daysRemaining))))
+                : t.maintDaysRemaining.replace("{days}", String(Math.round(mvm.daysRemaining)));
+              daysTxt.textContent = mvm.nextServiceDate ? (dLabel + " · " + mvm.nextServiceDate) : dLabel;
+            } else {
+              daysTxt.textContent = t.maintMissingDateHint;
+            }
+          }
+          if (daysBarWrap && daysBar) {
+            var showDaysBar = hasDateTarget && mvm.daysProgressPct !== null;
+            daysBarWrap.classList.toggle("hidden", !showDaysBar);
+            daysBarWrap.hidden = !showDaysBar;
+            if (showDaysBar) {
+              daysBar.style.setProperty("width", mvm.daysProgressPct.toFixed(0) + "%");
+              var dOver = mvm.daysRemaining !== null && mvm.daysRemaining <= 0;
+              var dWarn = !dOver && mvm.daysRemaining !== null && mvm.warnDays !== null && mvm.daysRemaining <= mvm.warnDays;
+              daysBar.classList.toggle("is-coral", dOver);
+              daysBar.classList.toggle("is-amber", dWarn);
+            }
+          }
+
+          var recNote = root.querySelector('[data-bind="maintRecordDisabledNote"]');
+          if (recNote) {
+            recNote.classList.toggle("hidden", mvm.odoValid);
+            recNote.hidden = mvm.odoValid;
+          }
+
+          var isMaintPending = this._pendingKeys.has("maint_update");
+          var maintFieldDefs = [
+            { field: "last_service_km", val: mvm.lastServiceKm !== null ? String(mvm.lastServiceKm) : "" },
+            { field: "last_service_date", val: mvm.lastServiceDate || "" },
+            { field: "interval_km", val: mvm.intervalKm !== null ? String(mvm.intervalKm) : "" },
+            { field: "interval_months", val: mvm.intervalMonths !== null ? String(mvm.intervalMonths) : "" },
+            { field: "warn_km", val: mvm.warnKm !== null ? String(mvm.warnKm) : "" },
+            { field: "warn_days", val: mvm.warnDays !== null ? String(mvm.warnDays) : "" },
+          ];
+          for (var mfi = 0; mfi < maintFieldDefs.length; mfi += 1) {
+            var mfd = maintFieldDefs[mfi];
+            var mfEl = root.querySelector('[data-maint-input="' + mfd.field + '"]');
+            if (!mfEl) continue;
+            if (root.activeElement === mfEl || this._maintDirty || isMaintPending) {
+              if (root.activeElement !== mfEl && this._maintDraft && Object.prototype.hasOwnProperty.call(this._maintDraft, mfd.field)) {
+                mfEl.value = this._maintDraft[mfd.field];
+              }
+              continue;
+            }
+            mfEl.value = mfd.val;
+          }
+
+          var saveStatusEl = root.querySelector('[data-bind="maintSaveStatus"]');
+          if (saveStatusEl) {
+            saveStatusEl.classList.toggle("hidden", !this._maintSaveSuccess);
+            saveStatusEl.hidden = !this._maintSaveSuccess;
+          }
+        }
+        this._syncMaintButtonsState();
       }
 
       if (this._dialogCtrl.pendingAction) {

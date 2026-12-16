@@ -493,6 +493,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
         if not (bev and spec.mode == "hev")
     )
     ents.extend(LepasChargingStatsSensor(coord, spec) for spec in _CHARGING_STATS_SPECS)
+    if entity_allowed(coord, "sensor", "recalls_count"):
+        ents.append(LepasRecallsCountSensor(coord))
+    if entity_allowed(coord, "sensor", "service_remaining_km"):
+        ents.append(LepasServiceRemainingKmSensor(coord))
+    if entity_allowed(coord, "sensor", "service_remaining_days"):
+        ents.append(LepasServiceRemainingDaysSensor(coord))
     add(ents)
 
 
@@ -1668,4 +1674,122 @@ class LepasChargingStatsSensor(LepasEntity, SensorEntity):
         elif self._spec.period == "year":
             attrs["monthly_series"] = stats.get("monthly_series", [])
         return attrs
+
+
+class LepasRecallsCountSensor(LepasEntity, SensorEntity):
+    """Diagnostic sensor reporting cached open VIN recall count."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:shield-car"
+
+    def __init__(self, coord) -> None:
+        super().__init__(
+            coord,
+            "Lepas Recalls count",
+            "recalls_count",
+            object_id=f"{ID_PREFIX}_recalls_count",
+            entity_id_format=ENTITY_ID_FORMAT,
+            translation_key="recalls_count",
+        )
+
+    @property
+    def available(self) -> bool:
+        snap = self.coordinator.recall_snapshot()
+        return bool(self.coordinator.recall_check_enabled or snap.last_ok_at is not None)
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.recall_snapshot().count
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        snap = self.coordinator.recall_snapshot()
+        return {
+            "duration": snap.duration,
+            "upgrades": [
+                {"title": u.title, "type_label": u.type_label}
+                for u in snap.upgrades
+            ],
+            "last_ok_at": snap.last_ok_at,
+            "last_attempt_at": snap.last_attempt_at,
+            "check_status": snap.check_status,
+            "error_code": snap.error_code,
+            "provider_country": snap.provider_country,
+            "portal_url": snap.portal_url,
+            "recall_enabled": self.coordinator.recall_check_enabled,
+        }
+
+
+class LepasServiceRemainingKmSensor(LepasEntity, SensorEntity):
+    """Remaining distance until the next scheduled maintenance service."""
+
+    _attr_device_class = SensorDeviceClass.DISTANCE
+    _attr_native_unit_of_measurement = UnitOfLength.KILOMETERS
+    _attr_icon = "mdi:road-variant"
+
+    def __init__(self, coord) -> None:
+        super().__init__(
+            coord,
+            "Lepas Service remaining km",
+            "service_remaining_km",
+            object_id=f"{ID_PREFIX}_service_remaining_km",
+            entity_id_format=ENTITY_ID_FORMAT,
+            translation_key="service_remaining_km",
+        )
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.maintenance_snapshot().km_remaining
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        snap = self.coordinator.maintenance_snapshot()
+        return {
+            "status": snap.status,
+            "due_reason": snap.due_reason,
+            "next_service_km": snap.next_service_km,
+            "last_service_km": snap.last_service_km,
+            "interval_km": snap.interval_km,
+            "warn_km": snap.warn_km,
+            "km_progress_pct": snap.km_progress_pct,
+            "days_remaining": snap.days_remaining,
+            "next_service_date": snap.next_service_date,
+            "last_service_date": snap.last_service_date,
+            "interval_months": snap.interval_months,
+            "warn_days": snap.warn_days,
+            "days_progress_pct": snap.days_progress_pct,
+        }
+
+
+class LepasServiceRemainingDaysSensor(LepasEntity, SensorEntity):
+    """Remaining days until the next scheduled maintenance service."""
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.DAYS
+    _attr_icon = "mdi:calendar-clock"
+
+    def __init__(self, coord) -> None:
+        super().__init__(
+            coord,
+            "Lepas Service remaining days",
+            "service_remaining_days",
+            object_id=f"{ID_PREFIX}_service_remaining_days",
+            entity_id_format=ENTITY_ID_FORMAT,
+            translation_key="service_remaining_days",
+        )
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.maintenance_snapshot().days_remaining
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        snap = self.coordinator.maintenance_snapshot()
+        return {
+            "status": snap.status,
+            "next_service_date": snap.next_service_date,
+            "last_service_date": snap.last_service_date,
+            "interval_months": snap.interval_months,
+            "warn_days": snap.warn_days,
+        }
 

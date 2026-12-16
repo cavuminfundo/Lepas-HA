@@ -203,6 +203,12 @@
       },
       "sunroof_blind": {
         "name": "Zonnedakrolgordijn"
+      },
+      "recalls_pending": {
+        "name": "Officiële terugroepacties"
+      },
+      "service_due": {
+        "name": "Onderhoud nodig"
       }
     },
     "button": {
@@ -256,6 +262,12 @@
       },
       "reset_charging_from_start": {
         "name": "Laadenergie resetten (vanaf begin)"
+      },
+      "check_recalls": {
+        "name": "Controleer terugroepacties"
+      },
+      "record_service": {
+        "name": "Onderhoudsbeurt registreren"
       }
     },
     "climate": {
@@ -498,6 +510,15 @@
       },
       "charging_energy_from_start": {
         "name": "Laadenergie (vanaf begin)"
+      },
+      "recalls_count": {
+        "name": "Aantal terugroepacties"
+      },
+      "service_remaining_km": {
+        "name": "Resterende km tot onderhoud"
+      },
+      "service_remaining_days": {
+        "name": "Resterende dagen tot onderhoud"
       }
     },
     "switch": {
@@ -593,6 +614,9 @@
       },
       "sync_battery_heat_to_departure": {
         "name": "Batterijverwarming afstemmen op vertrek"
+      },
+      "recall_check": {
+        "name": "Automatische controle terugroepacties"
       }
     },
     "time": {
@@ -718,6 +742,44 @@
         "sync_to_departure": {
           "name": "Afstemmen op vertrek",
           "description": "Stem batterijvoorverwarming automatisch af op 30 minuten vóór het volgende geplande vertrek."
+        }
+      }
+    },
+    "update_maintenance": {
+      "name": "Onderhoud bijwerken",
+      "description": "Werk geplande onderhoudsintervallen en kilometerstand of datum van de laatste onderhoudsbeurt bij voor een Lepas-voertuig.",
+      "fields": {
+        "entry_id": {
+          "name": "Voertuig",
+          "description": "Config entry-ID van het voertuig (optioneel als er slechts één voertuig is geconfigureerd of als entity_id is opgegeven)."
+        },
+        "entity_id": {
+          "name": "Voertuigentiteit",
+          "description": "Een Lepas entity_id behorend bij het doelvoertuig (alternatief voor entry_id)."
+        },
+        "last_service_km": {
+          "name": "Kilometerstand laatste onderhoud (km)",
+          "description": "Kilometerstand bij de laatste voltooide onderhoudsbeurt (0–2000000 km)."
+        },
+        "last_service_date": {
+          "name": "Datum laatste onderhoud",
+          "description": "Datum van de laatste onderhoudsbeurt in JJJJ-MM-DD-formaat, of lege tekst om te wissen."
+        },
+        "interval_km": {
+          "name": "Onderhoudsinterval (km)",
+          "description": "Afstandsinterval tussen geplande onderhoudsbeurten (1000–100000 km)."
+        },
+        "interval_months": {
+          "name": "Onderhoudsinterval (maanden)",
+          "description": "Tijdsinterval tussen geplande onderhoudsbeurten (1–60 maanden)."
+        },
+        "warn_km": {
+          "name": "Waarschuwingsdrempel afstand (km)",
+          "description": "Resterende afstand waaronder onderhoud als bijna vereist wordt gemarkeerd (0–10000 km, kleiner dan interval_km)."
+        },
+        "warn_days": {
+          "name": "Waarschuwingsdrempel dagen",
+          "description": "Resterende dagen waaronder onderhoud als bijna vereist wordt gemarkeerd (0–180 dagen, kleiner dan interval_months * 31)."
         }
       }
     }

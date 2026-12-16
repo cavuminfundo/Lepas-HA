@@ -167,6 +167,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
         (native_dep_sync, "native_departure_sync"),
         (battery_heat, "battery_pack_heat"),
         (sync_battery, "sync_battery_heat_to_departure"),
+        (LepasRecallCheckSwitch(coord), "recall_check"),
         *[
             (LepasWeeklyDepartureSwitch(coord, day, slug), f"departure_{slug}_enabled")
             for day, slug in DEPARTURE_DAY_SLUGS.items()
@@ -1155,3 +1156,39 @@ class LepasWeeklyDepartureSwitch(LepasEntity, SwitchEntity, RestoreEntity):
 
     async def async_turn_off(self, **kwargs) -> None:
         await self._set_enabled(False)
+
+
+class LepasRecallCheckSwitch(LepasEntity, SwitchEntity):
+    """Configuration switch enabling periodic official VIN recall lookups."""
+
+    _attr_device_class = SwitchDeviceClass.SWITCH
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:shield-sync"
+
+    def __init__(self, coord) -> None:
+        super().__init__(
+            coord,
+            "Lepas Recall check",
+            "recall_check",
+            object_id=f"{ID_PREFIX}_recall_check",
+            entity_id_format=ENTITY_ID_FORMAT,
+            translation_key="recall_check",
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.coordinator.recall_check_enabled)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self.coordinator.async_set_recall_check_enabled(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self.coordinator.async_set_recall_check_enabled(False)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        snap = self.coordinator.recall_snapshot()
+        return {
+            "provider_country": snap.provider_country,
+            "default_enabled": self.coordinator.default_recall_enabled(),
+        }

@@ -13,6 +13,7 @@ from __future__ import annotations
 import ast
 import asyncio
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 import functools
 import hashlib
 import json
@@ -23,12 +24,13 @@ import shutil
 import ssl
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -40,7 +42,7 @@ from .const import (
     CONF_PHONE, CONF_AREA_CODE, DEFAULT_AREA_CODE,
     CONF_LANGUAGE, LANGUAGE_FALLBACK,
     CONF_BFF, CONF_TSP_HOST, CONF_CAR_MQTT_HOST, CONF_CAR_MQTT_PORT, CONF_CHANNEL_ID,
-    CONF_TENANT_CODE, CONF_COUNTRY_ID,
+    CONF_TENANT_CODE, CONF_COUNTRY_ID, CONF_PRESET, PRESET_LEPAS_EU,
     CONF_POLL_NORMAL, CONF_POLL_CHARGING, DEFAULT_POLL_NORMAL_MIN,
     DEFAULT_POLL_CHARGING_MIN, POLL_WAKE_WAIT, A07900_WAKE_COOLDOWN_S,
     CONF_BATTERY_CAPACITY_KWH, DEFAULT_BATTERY_CAPACITY_KWH,
@@ -61,12 +63,22 @@ from .const import (
     LOCATION_FALLBACK_COOLDOWN_S, GPS_REALIGN_WAIT_S,
 )
 from .core.probe import valid_coord
+from .core.recalls import (
+    RECALL_CHECK_INTERVAL_S,
+    RECALL_MANUAL_COOLDOWN_S,
+    RECALL_PROVIDERS,
+    RECALL_RATE_LIMIT_BACKOFF_S,
+    RECALL_STARTUP_DELAY_S,
+    RecallCheckResult,
+    async_check_recalls,
+)
 from .charging_stats import (
     ChargingStatsTracker,
     classify_charge_kind,
     select_effective_home_power,
 )
 from .consumption import ConsumptionTracker, is_degraded_battery_frame
+from .maintenance import MaintenanceSnapshot, MaintenanceTracker, RecallSnapshot
 from .scheduler import (
     CHARGE_WINDOW_MODES,
     DEFAULT_HOME_CHARGE_POWER_KW,
@@ -90,7 +102,7 @@ from .scheduler import (
 from .timers import (
     TimerRegistry, GRUPPO_POLL,
     KEEPALIVE, POLL, HV_POLL, STARTUP_PROBE, DRIVE_WATCH, AWAKE, DEPARTURE_TICK, CMD_PROBE,
-    CHARGE_PLUGIN_DEBOUNCE,
+    CHARGE_PLUGIN_DEBOUNCE, RECALL_CHECK,
 )
 
 # Cert minimi per il mutual-TLS MQTT (il .cer del server non serve a tls_set, come nel bridge).
@@ -402,6 +414,20 @@ def _pick_field(sources: tuple[dict | None, ...], key: str):
     return None
 
 
+def _ensure_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+
+
+def _parse_utc_iso(raw: str | None) -> datetime | None:
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.strip())
+    except ValueError:
+        return None
+    return _ensure_utc(parsed)
+
+
 class LepasCoordinator(DataUpdateCoordinator):
     """Tiene la connessione MQTT all'auto e lo stato; espone azioni via core/."""
 
@@ -549,6 +575,12 @@ class LepasCoordinator(DataUpdateCoordinator):
         self._charging_lock: threading.Lock = threading.Lock()
         self._charging_tracker: ChargingStatsTracker = ChargingStatsTracker()
         self._charging_store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.charging_stats")
+        # Dedicated lock for maintenance & recall cache (never nested with _state_lock: AB-LEP-007).
+        self._maintenance_lock: threading.Lock = threading.Lock()
+        self._recall_http_lock: asyncio.Lock = asyncio.Lock()
+        self._recall_task: asyncio.Task | None = None
+        self._maintenance_tracker: MaintenanceTracker = MaintenanceTracker()
+        self._maintenance_store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.maintenance")
         self.battery_capacity_kwh: float = self._configured_battery_capacity(opt)
         # Impronta dell'ultima telemetria vista, per accorgersi di quando cambia davvero.
         # `None` = nessuna lettura ancora fatta in questa sessione.
@@ -840,6 +872,275 @@ class LepasCoordinator(DataUpdateCoordinator):
         if not self._timers.closing:
             self.async_update_listeners()
 
+    def default_recall_enabled(self) -> bool:
+        """Return True when Lepas EU preset and Italian country, area code, or language apply."""
+        raw_preset = self.entry.data.get(CONF_PRESET)
+        if raw_preset is not None and str(raw_preset).strip() != "":
+            is_lepas_eu = str(raw_preset).strip().lower() == PRESET_LEPAS_EU
+        else:
+            is_lepas_eu = (
+                str(self.bff or "").rstrip("/") == DEFAULTS[CONF_BFF].rstrip("/")
+                and str(self.tenant_code or "") == DEFAULTS[CONF_TENANT_CODE]
+            )
+        if not is_lepas_eu:
+            return False
+        country = str(
+            getattr(getattr(self.hass, "config", None), "country", "") or ""
+        ).strip().upper()
+        area_code = str(self.entry.data.get(CONF_AREA_CODE, "") or "").strip().lstrip("+")
+        language = (
+            str(self.entry.data.get(CONF_LANGUAGE, "") or "")
+            .strip()
+            .replace("_", "-")
+            .lower()
+        )
+        return country == "IT" or area_code == "39" or language.startswith("it")
+
+    @property
+    def recall_check_enabled(self) -> bool:
+        """True when periodic VIN recall checks are enabled (explicit override or default)."""
+        with self._maintenance_lock:
+            override = self._maintenance_tracker.recall_enabled
+        if override is not None:
+            return override
+        return self.default_recall_enabled()
+
+    def _current_odometer_km(self) -> float | None:
+        """Read latest positive odometer reading without acquiring _maintenance_lock."""
+        data = self.data if isinstance(self.data, dict) else {}
+        for src in (data.get("realtime"), data.get("fields")):
+            if isinstance(src, Mapping):
+                odo = _positive_float(src.get("odometer"))
+                if odo is not None:
+                    return odo
+        return None
+
+    async def async_load_maintenance(self) -> None:
+        """Load persisted maintenance and recall state from HA Store."""
+        try:
+            raw = await self._maintenance_store.async_load()
+        except Exception as err:  # noqa: BLE001 — corrupt JSON/OSError must not block boot
+            _LOGGER.warning("Lepas: failed to load maintenance store (%s)", type(err).__name__)
+            return
+        tracker = MaintenanceTracker()
+        tracker.load_dict(raw)
+        with self._maintenance_lock:
+            self._maintenance_tracker = tracker
+
+    def _maintenance_store_payload(self) -> dict[str, Any]:
+        with self._maintenance_lock:
+            return self._maintenance_tracker.to_dict()
+
+    async def _async_save_maintenance_store(self, payload: dict[str, Any]) -> None:
+        try:
+            await self._maintenance_store.async_save(payload)
+        except Exception as err:  # noqa: BLE001 — store I/O failure must not break state updates
+            _LOGGER.warning("Lepas: failed to save maintenance store (%s)", type(err).__name__)
+
+    @callback
+    def _cancel_recall_task_cb(self) -> None:
+        if self._recall_task is not None and not self._recall_task.done():
+            self._recall_task.cancel()
+
+    async def async_cancel_recall_task(self) -> None:
+        """Cancel any in-flight background recall task and wait for cancellation."""
+        task = self._recall_task
+        if task is not None and not task.done():
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+        self._recall_task = None
+
+    async def async_flush_maintenance(self) -> None:
+        """Cancel in-flight recall task and flush maintenance state to Store on unload."""
+        await self.async_cancel_recall_task()
+        try:
+            await self._maintenance_store.async_save(self._maintenance_store_payload())
+        except Exception as err:  # noqa: BLE001 — unload must not fail on store I/O
+            _LOGGER.warning("Lepas: failed to flush maintenance store (%s)", type(err).__name__)
+
+    def _compute_recall_timer_delay(self, now: datetime | None = None) -> float:
+        now_utc = _ensure_utc(now if now is not None else dt_util.utcnow())
+        with self._maintenance_lock:
+            last_ok_raw = self._maintenance_tracker.last_ok_at
+        last_ok_dt = _parse_utc_iso(last_ok_raw)
+        if last_ok_dt is None:
+            return float(RECALL_STARTUP_DELAY_S)
+        age = (now_utc - last_ok_dt).total_seconds()
+        if age >= RECALL_CHECK_INTERVAL_S:
+            return float(RECALL_STARTUP_DELAY_S)
+        return max(60.0, float(RECALL_CHECK_INTERVAL_S) - max(0.0, age))
+
+    @callback
+    def _arm_recall_timer(self, delay_s: float | None = None) -> None:
+        if self._timers.closing or not self.recall_check_enabled:
+            self._timers.cancel(RECALL_CHECK)
+            return
+        delay = self._compute_recall_timer_delay() if delay_s is None else max(1.0, float(delay_s))
+        self._timers.arm(
+            RECALL_CHECK,
+            lambda: async_call_later(self.hass, delay, self._recall_timer_cb),
+        )
+
+    async def _recall_timer_cb(self, _now) -> None:
+        self._timers.cancel(RECALL_CHECK)
+        if self._timers.closing or not self.recall_check_enabled:
+            return
+        self._schedule_recall_check_task()
+
+    @callback
+    def _schedule_recall_check_task(self) -> None:
+        if self._timers.closing:
+            return
+        if self._recall_task is not None and not self._recall_task.done():
+            return
+        coro = self._async_run_recall_check_bg()
+        task = (
+            self.hass.async_create_background_task(coro, f"{DOMAIN}_recall_check")
+            if hasattr(self.hass, "async_create_background_task")
+            else self.hass.async_create_task(coro)
+        )
+        if not task.done():
+            self._recall_task = task
+
+    async def _async_run_recall_check_bg(self) -> None:
+        cur = asyncio.current_task()
+        if cur is not None and self._recall_task is None:
+            self._recall_task = cur
+        try:
+            await self.async_check_recalls_now(bypass_cooldown=True)
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:  # noqa: BLE001 — background task must not leak unhandled errors
+            _LOGGER.warning("Lepas: recall check failed (%s)", type(err).__name__)
+        finally:
+            if self._recall_task is cur:
+                self._recall_task = None
+
+    async def async_check_recalls_now(
+        self, *, bypass_cooldown: bool = False
+    ) -> RecallCheckResult:
+        """Execute a VIN recall check serialized by _recall_http_lock with manual cooldown."""
+        async with self._recall_http_lock:
+            now_utc = _ensure_utc(dt_util.utcnow())
+            with self._maintenance_lock:
+                last_attempt_raw = self._maintenance_tracker.last_attempt_at
+                provider_country = self._maintenance_tracker.provider_country
+
+            provider = RECALL_PROVIDERS.get(provider_country) or RECALL_PROVIDERS["IT"]
+            if not bypass_cooldown and last_attempt_raw:
+                last_attempt_dt = _parse_utc_iso(last_attempt_raw)
+                if last_attempt_dt is not None:
+                    elapsed = (now_utc - last_attempt_dt).total_seconds()
+                    if 0.0 <= elapsed < RECALL_MANUAL_COOLDOWN_S:
+                        remaining = max(1, math.ceil(RECALL_MANUAL_COOLDOWN_S - elapsed))
+                        raise HomeAssistantError(
+                            f"Controllo richiami in cooldown: riprova tra {remaining} s"
+                        )
+
+            if self._timers.closing:
+                return RecallCheckResult(
+                    status="error",
+                    count=None,
+                    duration=None,
+                    upgrades=(),
+                    checked_at=now_utc.isoformat(),
+                    error_code="closing",
+                    provider_country=provider.country,
+                    portal_url=provider.portal_url,
+                )
+
+            session = async_get_clientsession(self.hass)
+            res = await async_check_recalls(
+                session,
+                self.vin,
+                provider,
+                now_iso=now_utc.isoformat(),
+            )
+            if self._timers.closing:
+                return res
+
+            with self._maintenance_lock:
+                self._maintenance_tracker.record_recall_result(res)
+                payload = self._maintenance_tracker.to_dict()
+
+            await self._async_save_maintenance_store(payload)
+            if self._timers.closing:
+                return res
+
+            if self.recall_check_enabled:
+                next_delay = (
+                    RECALL_CHECK_INTERVAL_S
+                    if res.status in ("ok", "invalid_vin")
+                    else RECALL_RATE_LIMIT_BACKOFF_S
+                )
+                self._arm_recall_timer(next_delay)
+            self.async_update_listeners()
+            return res
+
+    async def async_set_recall_check_enabled(self, enabled: bool) -> None:
+        """Persist periodic recall check override and update RECALL_CHECK timer."""
+        with self._maintenance_lock:
+            self._maintenance_tracker.set_recall_enabled(enabled)
+            payload = self._maintenance_tracker.to_dict()
+        await self._async_save_maintenance_store(payload)
+        if self._timers.closing:
+            return
+        if enabled:
+            self._arm_recall_timer()
+        else:
+            self._timers.cancel(RECALL_CHECK)
+        self.async_update_listeners()
+
+    def _local_today(self) -> date:
+        """Return today's date in HA local timezone without passing args to dt_util.now."""
+        now_dt = dt_util.now()
+        tz = self._local_tzinfo()
+        return now_dt.astimezone(tz).date() if now_dt.tzinfo is not None else now_dt.date()
+
+    async def async_record_service(self) -> MaintenanceSnapshot:
+        """Record a completed maintenance service today at the live odometer reading."""
+        # Read odometer before acquiring _maintenance_lock to avoid lock nesting (AB-LEP-007).
+        odo_km = self._current_odometer_km()
+        if odo_km is None:
+            raise HomeAssistantError(
+                "Odometro attuale non disponibile: aggiorna la telemetria o imposta i km manualmente."
+            )
+        today = self._local_today()
+        with self._maintenance_lock:
+            self._maintenance_tracker.record_service(odo_km, today)
+            payload = self._maintenance_tracker.to_dict()
+            snapshot = self._maintenance_tracker.evaluate(odo_km, today)
+        await self._async_save_maintenance_store(payload)
+        if not self._timers.closing:
+            self.async_update_listeners()
+        return snapshot
+
+    async def async_update_maintenance(self, **kwargs: Any) -> MaintenanceSnapshot:
+        """Validate and persist partial maintenance configuration updates."""
+        odo_km = self._current_odometer_km()
+        today = self._local_today()
+        with self._maintenance_lock:
+            self._maintenance_tracker.update(**kwargs)
+            payload = self._maintenance_tracker.to_dict()
+            snapshot = self._maintenance_tracker.evaluate(odo_km, today)
+        await self._async_save_maintenance_store(payload)
+        if not self._timers.closing:
+            self.async_update_listeners()
+        return snapshot
+
+    def maintenance_snapshot(self, today: date | None = None) -> MaintenanceSnapshot:
+        """Evaluate scheduled maintenance status against live odometer and local date."""
+        odo_km = self._current_odometer_km()
+        ref_date = today if today is not None else self._local_today()
+        with self._maintenance_lock:
+            return self._maintenance_tracker.evaluate(odo_km, ref_date)
+
+    def recall_snapshot(self) -> RecallSnapshot:
+        """Return immutable snapshot of cached VIN recall state."""
+        with self._maintenance_lock:
+            return self._maintenance_tracker.recall_snapshot()
+
     def _safe_in_home_zone(self, pos: dict | None) -> bool | None:
         """Resolve zone.home containment safely when hass.states is absent or mocked."""
         from .entity import in_zona_casa
@@ -1043,8 +1344,10 @@ class LepasCoordinator(DataUpdateCoordinator):
         """Avvia la connessione MQTT all'auto (paho gira in un thread proprio)."""
         await self.async_load_consumption()
         await self.async_load_charging_stats()
+        await self.async_load_maintenance()
         await self.async_setup_diag()
         await self.hass.async_add_executor_job(self._connect_car)
+        self._arm_recall_timer()
         self.async_start_departure_scheduler()
 
     # ───────────────── monitor diagnostico (sviluppatore) ─────────────────
@@ -3031,6 +3334,10 @@ class LepasCoordinator(DataUpdateCoordinator):
             pass
         try:
             self.hass.loop.call_soon_threadsafe(self._cancel_gps_realign_task)
+        except RuntimeError:
+            pass
+        try:
+            self.hass.loop.call_soon_threadsafe(self._cancel_recall_task_cb)
         except RuntimeError:
             pass
         if self._diag_stop_unsub is not None:

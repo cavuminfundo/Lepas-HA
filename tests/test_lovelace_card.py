@@ -393,7 +393,7 @@ def test_scheduled_charging_redesign_draft_and_antibodies() -> None:
         source,
     ), "AB-LEP-020 violation: depChargeStartEl must not short-circuit to t.noDeparturePlanned"
 
-    dc_match = re.search(r"disconnectedCallback\(\)\s*\{[\s\S]{0,900}?\n\s{4}\}", source)
+    dc_match = re.search(r"disconnectedCallback\(\)\s*\{[\s\S]{0,1800}?\n\s{4}\}", source)
     assert dc_match is not None, "disconnectedCallback missing in lepas-card.js"
     assert "this._chargeDraft = null;" in dc_match.group(0)
     assert "this._chargeDraftDirty = false;" in dc_match.group(0)
