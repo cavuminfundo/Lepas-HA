@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import math
+import random
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -16,9 +17,13 @@ import aiohttp
 _LOGGER = logging.getLogger(__name__)
 
 RECALL_CHECK_INTERVAL_S = 86400
+RECALL_CHECK_JITTER_S = 7200
 RECALL_STARTUP_DELAY_S = 30
+RECALL_STARTUP_JITTER_S = 270
 RECALL_MANUAL_COOLDOWN_S = 300
 RECALL_RATE_LIMIT_BACKOFF_S = 21600
+RECALL_ERROR_BACKOFF_STEPS_S = (3600, 10800, 21600)
+RECALL_ERROR_JITTER_S = 900
 RECALL_HTTP_TIMEOUT_S = 15
 MAX_RECALL_RESPONSE_BYTES = 65536
 
@@ -76,6 +81,17 @@ def is_valid_vin(vin: str) -> bool:
     if not isinstance(vin, str):
         return False
     return bool(VIN_RE.fullmatch(vin.strip().upper()))
+
+
+def compute_recall_jitter_s(max_jitter_s: float) -> float:
+    """Return uniform random jitter in [0.0, max_jitter_s] seconds."""
+    if (
+        isinstance(max_jitter_s, bool)
+        or not math.isfinite(max_jitter_s)
+        or max_jitter_s <= 0
+    ):
+        return 0.0
+    return random.uniform(0.0, float(max_jitter_s))
 
 
 def _sanitize_text(
@@ -220,10 +236,15 @@ async def async_check_recalls(
             )
             if not title:
                 continue
-            raw_type = item.get("type_label")
-            if not isinstance(raw_type, str) or not raw_type.strip():
-                raw_type = item.get("type")
-            type_label = _sanitize_text(raw_type, _MAX_UPGRADE_TYPE_LEN, vin_pattern)
+            type_label = (
+                _sanitize_text(
+                    item.get("typeLabel"), _MAX_UPGRADE_TYPE_LEN, vin_pattern
+                )
+                or _sanitize_text(
+                    item.get("type_label"), _MAX_UPGRADE_TYPE_LEN, vin_pattern
+                )
+                or _sanitize_text(item.get("type"), _MAX_UPGRADE_TYPE_LEN, vin_pattern)
+            )
             upgrades.append(RecallUpgrade(title=title, type_label=type_label))
             if len(upgrades) >= _MAX_UPGRADES:
                 break

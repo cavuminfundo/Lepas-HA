@@ -32,11 +32,16 @@ from custom_components.lepas.const import (
 from custom_components.lepas.coordinator import LepasCoordinator
 from custom_components.lepas.core.recalls import (
     RECALL_CHECK_INTERVAL_S,
+    RECALL_CHECK_JITTER_S,
+    RECALL_ERROR_BACKOFF_STEPS_S,
+    RECALL_ERROR_JITTER_S,
     RECALL_PROVIDERS,
     RECALL_RATE_LIMIT_BACKOFF_S,
     RECALL_STARTUP_DELAY_S,
+    RECALL_STARTUP_JITTER_S,
     RecallCheckResult,
     RecallUpgrade,
+    compute_recall_jitter_s,
 )
 from custom_components.lepas.maintenance import (
     DEFAULT_INTERVAL_KM,
@@ -421,6 +426,7 @@ async def test_async_start_arms_recall_timer_startup_vs_remaining(hass, monkeypa
         return lambda: None
 
     monkeypatch.setattr(coord_mod, "async_call_later", fake_call_later)
+    monkeypatch.setattr(coord_mod, "compute_recall_jitter_s", lambda _m: 0.0)
     monkeypatch.setattr(LepasCoordinator, "_connect_car", lambda self: None)
     monkeypatch.setattr(
         LepasCoordinator, "async_setup_diag", lambda self: asyncio.sleep(0)
@@ -506,6 +512,7 @@ async def test_async_set_recall_check_enabled_persists_and_preserves_cache(
         "async_call_later",
         lambda _h, delay, _cb: scheduled.append(float(delay)) or (lambda: None),
     )
+    monkeypatch.setattr(coord_mod, "compute_recall_jitter_s", lambda _m: 0.0)
     coord = LepasCoordinator(hass, _make_entry(hass))
     with coord._maintenance_lock:
         coord._maintenance_tracker.record_recall_result(
@@ -611,6 +618,7 @@ async def test_recall_backoff_cancelled_error_and_closing_post_await(hass, monke
         "async_call_later",
         lambda _h, delay, _cb: scheduled.append(float(delay)) or (lambda: None),
     )
+    monkeypatch.setattr(coord_mod, "compute_recall_jitter_s", lambda _m: 0.0)
     monkeypatch.setattr(coord_mod, "async_get_clientsession", lambda _h: object())
 
     coord = LepasCoordinator(hass, _make_entry(hass))
@@ -686,6 +694,212 @@ async def test_recall_backoff_cancelled_error_and_closing_post_await(hass, monke
     assert save_calls == 0
     assert coord.recall_snapshot().count == 2
     assert not coord._timers.is_armed(RECALL_CHECK)
+
+
+async def test_recall_timer_delay_applies_startup_and_interval_jitter(
+    hass, monkeypatch
+):
+    hass.config.country = "IT"
+    fixed_now = datetime(2026, 12, 16, 20, 0, 0, tzinfo=UTC)
+    seen_caps: list[float] = []
+
+    def spy_real_jitter(max_j: float) -> float:
+        seen_caps.append(float(max_j))
+        return compute_recall_jitter_s(max_j)
+
+    monkeypatch.setattr(coord_mod, "compute_recall_jitter_s", spy_real_jitter)
+    coord = LepasCoordinator(hass, _make_entry(hass, {}, "e_jitter_delay"))
+
+    # Missing cache -> [30, 300] with cap 270
+    boot_delay = coord._compute_recall_timer_delay(fixed_now)
+    assert seen_caps[-1] == RECALL_STARTUP_JITTER_S == 270
+    assert RECALL_STARTUP_DELAY_S <= boot_delay <= RECALL_STARTUP_DELAY_S + 270
+
+    # Stale cache (exact 24h) -> [30, 300] with cap 270
+    with coord._maintenance_lock:
+        coord._maintenance_tracker.record_recall_result(
+            RecallCheckResult(
+                status="ok",
+                count=0,
+                duration=None,
+                upgrades=(),
+                checked_at=(fixed_now - timedelta(hours=24)).isoformat(),
+                error_code=None,
+                provider_country="IT",
+                portal_url=RECALL_PROVIDERS["IT"].portal_url,
+            )
+        )
+    stale_delay = coord._compute_recall_timer_delay(fixed_now)
+    assert seen_caps[-1] == RECALL_STARTUP_JITTER_S == 270
+    assert RECALL_STARTUP_DELAY_S <= stale_delay <= RECALL_STARTUP_DELAY_S + 270
+
+    # Fresh cache (2h old -> remaining=79200) -> [79200, 79200+7200] with cap 7200
+    with coord._maintenance_lock:
+        coord._maintenance_tracker.record_recall_result(
+            RecallCheckResult(
+                status="ok",
+                count=0,
+                duration=None,
+                upgrades=(),
+                checked_at=(fixed_now - timedelta(hours=2)).isoformat(),
+                error_code=None,
+                provider_country="IT",
+                portal_url=RECALL_PROVIDERS["IT"].portal_url,
+            )
+        )
+    fresh_delay = coord._compute_recall_timer_delay(fixed_now)
+    remaining = float(RECALL_CHECK_INTERVAL_S - 7200)
+    assert seen_caps[-1] == RECALL_CHECK_JITTER_S == 7200
+    assert remaining <= fresh_delay <= remaining + 7200
+
+    # Deterministic non-zero offset confirms jitter is added to both startup and remaining
+    monkeypatch.setattr(coord_mod, "compute_recall_jitter_s", lambda m: float(m) * 0.5)
+    assert coord._compute_recall_timer_delay(fixed_now) == pytest.approx(
+        remaining + 3600.0
+    )
+    with coord._maintenance_lock:
+        coord._maintenance_tracker.record_recall_result(
+            RecallCheckResult(
+                status="ok",
+                count=0,
+                duration=None,
+                upgrades=(),
+                checked_at=(fixed_now - timedelta(hours=25)).isoformat(),
+                error_code=None,
+                provider_country="IT",
+                portal_url=RECALL_PROVIDERS["IT"].portal_url,
+            )
+        )
+    assert coord._compute_recall_timer_delay(fixed_now) == pytest.approx(
+        RECALL_STARTUP_DELAY_S + 135.0
+    )
+
+
+async def test_recall_progressive_error_backoff_and_reset_on_ok(hass, monkeypatch):
+    hass.config.country = "IT"
+    scheduled: list[float] = []
+    jitter_caps: list[float] = []
+
+    monkeypatch.setattr(
+        coord_mod,
+        "async_call_later",
+        lambda _h, delay, _cb: scheduled.append(float(delay)) or (lambda: None),
+    )
+    monkeypatch.setattr(coord_mod, "async_get_clientsession", lambda _h: object())
+    monkeypatch.setattr(
+        coord_mod,
+        "compute_recall_jitter_s",
+        lambda m: jitter_caps.append(float(m)) or min(123.0, float(m)),
+    )
+
+    coord = LepasCoordinator(hass, _make_entry(hass, {}, "e_prog_backoff"))
+    with coord._maintenance_lock:
+        coord._maintenance_tracker.record_recall_result(
+            RecallCheckResult(
+                status="ok",
+                count=2,
+                duration="40 min",
+                upgrades=(RecallUpgrade(title="Cached", type_label="TSB"),),
+                checked_at="2026-12-16T10:00:00+00:00",
+                error_code=None,
+                provider_country="IT",
+                portal_url=RECALL_PROVIDERS["IT"].portal_url,
+            )
+        )
+
+    async def err_check(session, vin, provider=None, *, now_iso=None):
+        return RecallCheckResult(
+            status="error",
+            count=None,
+            duration=None,
+            upgrades=(),
+            checked_at=now_iso or "2026-12-16T20:00:00+00:00",
+            error_code="http_502",
+            provider_country="IT",
+            portal_url=RECALL_PROVIDERS["IT"].portal_url,
+        )
+
+    monkeypatch.setattr(coord_mod, "async_check_recalls", err_check)
+    for _ in range(4):
+        res_err = await coord.async_check_recalls_now(bypass_cooldown=True)
+        assert res_err.status == "error"
+
+    assert scheduled == [
+        pytest.approx(3600.0 + 123.0),
+        pytest.approx(10800.0 + 123.0),
+        pytest.approx(21600.0 + 123.0),
+        pytest.approx(21600.0 + 123.0),
+    ]
+    assert jitter_caps == [RECALL_ERROR_JITTER_S] * 4
+    assert coord._recall_error_streak == len(RECALL_ERROR_BACKOFF_STEPS_S)
+    assert coord.recall_snapshot().count == 2
+    assert coord.recall_snapshot().check_status == "error"
+
+    async def ok_check(session, vin, provider=None, *, now_iso=None):
+        return RecallCheckResult(
+            status="ok",
+            count=0,
+            duration=None,
+            upgrades=(),
+            checked_at=now_iso or "2026-12-16T21:00:00+00:00",
+            error_code=None,
+            provider_country="IT",
+            portal_url=RECALL_PROVIDERS["IT"].portal_url,
+        )
+
+    monkeypatch.setattr(coord_mod, "async_check_recalls", ok_check)
+    res_ok = await coord.async_check_recalls_now(bypass_cooldown=True)
+    assert res_ok.status == "ok"
+    assert coord._recall_error_streak == 0
+    assert coord.recall_snapshot().count == 0
+    assert scheduled[-1] == pytest.approx(RECALL_CHECK_INTERVAL_S + 123.0)
+    assert jitter_caps[-1] == RECALL_CHECK_JITTER_S
+
+    # Subsequent error after reset starts back at step 0 (3600 + jitter)
+    monkeypatch.setattr(coord_mod, "async_check_recalls", err_check)
+    await coord.async_check_recalls_now(bypass_cooldown=True)
+    assert scheduled[-1] == pytest.approx(3600.0 + 123.0)
+    assert jitter_caps[-1] == RECALL_ERROR_JITTER_S
+    coord.async_stop()
+
+
+async def test_recall_rate_limited_uses_6h_backoff_with_jitter(hass, monkeypatch):
+    hass.config.country = "IT"
+    scheduled: list[float] = []
+    jitter_caps: list[float] = []
+
+    monkeypatch.setattr(
+        coord_mod,
+        "async_call_later",
+        lambda _h, delay, _cb: scheduled.append(float(delay)) or (lambda: None),
+    )
+    monkeypatch.setattr(coord_mod, "async_get_clientsession", lambda _h: object())
+    monkeypatch.setattr(
+        coord_mod,
+        "compute_recall_jitter_s",
+        lambda m: jitter_caps.append(float(m)) or min(45.0, float(m)),
+    )
+
+    async def rl_check(session, vin, provider=None, *, now_iso=None):
+        return RecallCheckResult(
+            status="rate_limited",
+            count=None,
+            duration=None,
+            upgrades=(),
+            checked_at=now_iso or "2026-12-16T20:00:00+00:00",
+            error_code="rate_limited",
+            provider_country="IT",
+            portal_url=RECALL_PROVIDERS["IT"].portal_url,
+        )
+
+    monkeypatch.setattr(coord_mod, "async_check_recalls", rl_check)
+    coord = LepasCoordinator(hass, _make_entry(hass, {}, "e_rl_jitter"))
+    res = await coord.async_check_recalls_now(bypass_cooldown=True)
+    assert res.status == "rate_limited"
+    assert jitter_caps == [RECALL_ERROR_JITTER_S]
+    assert scheduled == [pytest.approx(RECALL_RATE_LIMIT_BACKOFF_S + 45.0)]
+    assert coord._recall_error_streak == len(RECALL_ERROR_BACKOFF_STEPS_S)
+    coord.async_stop()
 
 
 async def test_async_record_service_store_io_error_and_flush_roundtrip(

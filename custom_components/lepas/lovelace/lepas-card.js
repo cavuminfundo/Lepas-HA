@@ -11,7 +11,7 @@
  *   - No top-level ES module import/export (passes CJS syntax checks and HA module loading)
  */
 (function () {
-  var CARD_VERSION = "1.39.0";
+  var CARD_VERSION = "1.39.1";
   var _socGradSeq = 0;
   var VALID_COLORS = ["grey", "teal", "violet", "black", "white"];
   var VALID_LAYOUTS = ["auto", "compact", "cockpit"];
@@ -96,13 +96,13 @@
   };
 
   var HERO_IMAGES = {
-    grey: "/lepas_card/lepas-hero-grey.png?v=1.39.0",
-    teal: "/lepas_card/lepas-hero-teal.png?v=1.39.0",
-    violet: "/lepas_card/lepas-hero-violet.png?v=1.39.0",
-    black: "/lepas_card/lepas-hero-black.png?v=1.39.0",
-    white: "/lepas_card/lepas-hero-white.png?v=1.39.0",
+    grey: "/lepas_card/lepas-hero-grey.png?v=1.39.1",
+    teal: "/lepas_card/lepas-hero-teal.png?v=1.39.1",
+    violet: "/lepas_card/lepas-hero-violet.png?v=1.39.1",
+    black: "/lepas_card/lepas-hero-black.png?v=1.39.1",
+    white: "/lepas_card/lepas-hero-white.png?v=1.39.1",
   };
-  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.39.0";
+  var DEFAULT_HERO = "/lepas_card/lepas-hero.png?v=1.39.1";
 
   var CONFIRM_ACTIONS = Object.freeze({
     wake_car: true,
@@ -396,6 +396,10 @@
       maintDialogTitle: "Manutenzione e richiami",
       maintWarnRecallOne: "1 richiamo officina",
       maintWarnRecallMany: "{n} richiami officina",
+      maintWarnUpdateOne: "1 aggiornamento officina",
+      maintWarnUpdateMany: "{n} aggiornamenti officina",
+      maintWarnCampaignOne: "1 intervento officina",
+      maintWarnCampaignMany: "{n} interventi officina",
       maintWarnServiceOverdue: "Tagliando scaduto",
       maintWarnServiceDueSoon: "Tagliando in scadenza",
       maintWarnServiceKm: "Tagliando tra {km} km",
@@ -414,8 +418,8 @@
       maintRecallStaleWarn: "Ultimo tentativo non riuscito ({code}): mostrati gli ultimi dati salvati.",
       maintRecallLastCheck: "Ultimo controllo",
       maintOpenPortal: "Portale ufficiale",
-      maintProviderNoteIt: "Verifica attiva tramite portale ufficiale Lepas Italia.",
-      maintProviderNoteGeneric: "Portale ufficiale ({country})",
+      maintProviderNoteIt: "Dati ufficiali Lepas Italia già completi qui: il portale web non mostra dettagli aggiuntivi né accetta il VIN nell'URL.",
+      maintProviderNoteGeneric: "Dati ufficiali ({country}) già completi qui: il portale esterno non accetta il VIN nell'URL.",
       maintRecallAutoLabel: "Controllo automatico",
       maintCheckNowBtn: "Verifica ora",
       maintServiceTitle: "Tagliando programmato",
@@ -708,6 +712,10 @@
       maintDialogTitle: "Maintenance & Recalls",
       maintWarnRecallOne: "1 dealer recall",
       maintWarnRecallMany: "{n} dealer recalls",
+      maintWarnUpdateOne: "1 workshop update",
+      maintWarnUpdateMany: "{n} workshop updates",
+      maintWarnCampaignOne: "1 workshop campaign",
+      maintWarnCampaignMany: "{n} workshop campaigns",
       maintWarnServiceOverdue: "Service overdue",
       maintWarnServiceDueSoon: "Service due soon",
       maintWarnServiceKm: "Service in {km} km",
@@ -726,8 +734,8 @@
       maintRecallStaleWarn: "Last attempt failed ({code}): showing last saved data.",
       maintRecallLastCheck: "Last check",
       maintOpenPortal: "Official portal",
-      maintProviderNoteIt: "Active lookup via official Lepas Italy portal.",
-      maintProviderNoteGeneric: "Official portal ({country})",
+      maintProviderNoteIt: "Official Lepas Italy data already shown in full here: the web portal does not display extra details or accept a VIN in the URL.",
+      maintProviderNoteGeneric: "Official ({country}) data already shown in full here: the external portal does not accept a VIN in the URL.",
       maintRecallAutoLabel: "Automatic check",
       maintCheckNowBtn: "Check now",
       maintServiceTitle: "Scheduled service",
@@ -1020,6 +1028,10 @@
       maintDialogTitle: "Onderhoud en terugroepacties",
       maintWarnRecallOne: "1 terugroepactie",
       maintWarnRecallMany: "{n} terugroepacties",
+      maintWarnUpdateOne: "1 werkplaatsupdate",
+      maintWarnUpdateMany: "{n} werkplaatsupdates",
+      maintWarnCampaignOne: "1 werkplaatsactie",
+      maintWarnCampaignMany: "{n} werkplaatsacties",
       maintWarnServiceOverdue: "Onderhoud verlopen",
       maintWarnServiceDueSoon: "Onderhoud binnenkort",
       maintWarnServiceKm: "Onderhoud over {km} km",
@@ -1038,8 +1050,8 @@
       maintRecallStaleWarn: "Laatste poging mislukt ({code}): laatst opgeslagen gegevens getoond.",
       maintRecallLastCheck: "Laatste controle",
       maintOpenPortal: "Officieel portaal",
-      maintProviderNoteIt: "Controle actief via officieel Lepas Italië-portaal.",
-      maintProviderNoteGeneric: "Officieel portaal ({country})",
+      maintProviderNoteIt: "Officiële Lepas Italië-gegevens worden hier al volledig getoond: het webportaal toont geen extra details en accepteert geen VIN in de URL.",
+      maintProviderNoteGeneric: "Officiële ({country}) gegevens worden hier al volledig getoond: het externe portaal accepteert geen VIN in de URL.",
       maintRecallAutoLabel: "Automatische controle",
       maintCheckNowBtn: "Nu controleren",
       maintServiceTitle: "Gepland onderhoud",
@@ -2506,6 +2518,48 @@
     return { isCharging: true, isFast: isFast, mode: isFast ? "fast" : "normal" };
   }
 
+  var RECALL_TYPE_RE = /\b(richiam[oi]|recall|terugroep[a-z]*|sicurezz[a-z]*|safety)\b/i;
+  var UPDATE_TYPE_RE = /\b(tsb|aggiornament[oi]|update[s]?|software|firmware|ota|bollettin[oi]|service\s+bulletin)\b/i;
+
+  function classifyRecallCampaigns(upgrades, count) {
+    var list = Array.isArray(upgrades) ? upgrades : [];
+    var hasCount = typeof count === "number" && Number.isFinite(count);
+    if (!list.length) {
+      if (hasCount && count > 0) return { kind: "campaign", severity: "alert" };
+      return { kind: "campaign", severity: "none" };
+    }
+    var recallCnt = 0;
+    var updateCnt = 0;
+    for (var i = 0; i < list.length; i += 1) {
+      var it = list[i];
+      var rawLbl = (it && typeof it.typeLabel === "string" && it.typeLabel.trim())
+        ? it.typeLabel
+        : ((it && typeof it.type_label === "string" && it.type_label.trim()) ? it.type_label : "");
+      var txt = (rawLbl ? String(rawLbl) + " " : "") + ((it && it.title) ? String(it.title) : "");
+      if (RECALL_TYPE_RE.test(txt)) {
+        recallCnt += 1;
+      } else if (UPDATE_TYPE_RE.test(txt)) {
+        updateCnt += 1;
+      }
+    }
+    if (hasCount && count > list.length) return { kind: "campaign", severity: "alert" };
+    if (recallCnt === list.length) return { kind: "recall", severity: "alert" };
+    if (recallCnt > 0) return { kind: "campaign", severity: "alert" };
+    if (updateCnt === list.length) return { kind: "update", severity: "warn" };
+    return { kind: "campaign", severity: "warn" };
+  }
+
+  function formatRecallCountText(t, kind, count) {
+    var n = String(count);
+    if (kind === "recall") {
+      return count === 1 ? t.maintWarnRecallOne : t.maintWarnRecallMany.replace("{n}", n);
+    }
+    if (kind === "update") {
+      return count === 1 ? t.maintWarnUpdateOne : t.maintWarnUpdateMany.replace("{n}", n);
+    }
+    return count === 1 ? t.maintWarnCampaignOne : t.maintWarnCampaignMany.replace("{n}", n);
+  }
+
   function resolveMaintenanceViewModel(ents, isOnFn, numFn, deadFn) {
     var e = ents || {};
     var rp = e.recallsPending || null;
@@ -2550,7 +2604,10 @@
       if (!uItem || typeof uItem !== "object") continue;
       var uTitle = uItem.title != null ? String(uItem.title).trim() : "";
       if (!uTitle) continue;
-      var uType = uItem.type_label != null ? String(uItem.type_label).trim() : "";
+      var rawType = (typeof uItem.type_label === "string" && uItem.type_label.trim())
+        ? uItem.type_label
+        : ((typeof uItem.typeLabel === "string" && uItem.typeLabel.trim()) ? uItem.typeLabel : "");
+      var uType = rawType ? String(rawType).trim() : "";
       recallUpgrades.push({ title: uTitle, typeLabel: uType });
     }
 
@@ -2600,13 +2657,25 @@
 
     var odoNum = (odo && !deadFn(odo.s)) ? numFn(odo.s) : null;
     var odoValid = odoNum !== null && odoNum > 0;
+    var recallPendingOn = isOnFn(rp);
+    // Treat an active recalls_pending binary sensor as >=1 campaign even if count sensor lags at 0.
+    var classCount = (recallCount !== null && recallCount > 0)
+      ? recallCount
+      : (recallPendingOn
+        ? ((typeof rpAttrs.count === "number" && Number.isFinite(rpAttrs.count) && rpAttrs.count > 0)
+          ? Math.max(1, Math.round(rpAttrs.count))
+          : 1)
+        : recallCount);
+    var recallClass = classifyRecallCampaigns(recallUpgrades, classCount);
 
     return {
       hasRecalls: hasRecalls,
       hasService: hasService,
       hasMaintenance: hasMaintenance,
-      recallPendingOn: isOnFn(rp),
+      recallPendingOn: recallPendingOn,
       recallCount: recallCount,
+      recallKind: recallClass.kind,
+      recallSeverity: recallClass.severity,
       recallUpgrades: recallUpgrades,
       recallDuration: recallDuration,
       recallLastChecked: recallLastChecked,
@@ -5197,8 +5266,8 @@
         warns.push({
           key: "recall:" + (recallsPending ? recallsPending.id : "recalls"),
           actionId: "open_maintenance",
-          text: rCnt === 1 ? t.maintWarnRecallOne : t.maintWarnRecallMany.replace("{n}", String(rCnt)),
-          amber: false,
+          text: formatRecallCountText(t, maintVm.recallKind, rCnt),
+          amber: maintVm.recallSeverity !== "alert",
         });
       }
       if (maintVm.serviceDueOn) {
@@ -8274,8 +8343,8 @@
         }
         var maintDotEl = root.querySelector('[data-bind="maintBtnDot"]');
         if (maintDotEl) {
-          var mAlert = mvm.recallPendingOn || mvm.serviceStatus === "overdue";
-          var mWarn = !mAlert && (mvm.serviceStatus === "due_soon" || mvm.serviceDueOn);
+          var mAlert = (mvm.recallPendingOn && mvm.recallSeverity === "alert") || mvm.serviceStatus === "overdue";
+          var mWarn = !mAlert && (mvm.recallPendingOn || mvm.serviceStatus === "due_soon" || mvm.serviceDueOn);
           maintDotEl.classList.toggle("is-alert", mAlert);
           maintDotEl.classList.toggle("is-warn", mWarn);
           maintDotEl.classList.toggle("hidden", !(mAlert || mWarn));
@@ -8295,10 +8364,8 @@
           if (rcBadge) {
             rcBadge.className = "badge";
             if (mvm.recallCount !== null && mvm.recallCount > 0) {
-              rcBadge.classList.add("is-coral");
-              rcBadge.textContent = mvm.recallCount === 1
-                ? t.maintWarnRecallOne
-                : t.maintWarnRecallMany.replace("{n}", String(mvm.recallCount));
+              rcBadge.classList.add(mvm.recallSeverity === "alert" ? "is-coral" : "is-amber");
+              rcBadge.textContent = formatRecallCountText(t, mvm.recallKind, mvm.recallCount);
             } else if (mvm.recallCount === 0) {
               rcBadge.classList.add("is-emerald");
               rcBadge.textContent = t.maintRecallOkBadge;
@@ -8534,6 +8601,7 @@
     minutesToHhmm: minutesToHhmm,
     parseRemainingChargeMinutes: parseRemainingChargeMinutes,
     resolveChargeTimelineState: resolveChargeTimelineState,
+    classifyRecallCampaigns: classifyRecallCampaigns,
     svgIcon: svgIcon,
   };
 

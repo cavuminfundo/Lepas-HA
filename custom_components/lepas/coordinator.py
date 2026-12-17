@@ -65,12 +65,17 @@ from .const import (
 from .core.probe import valid_coord
 from .core.recalls import (
     RECALL_CHECK_INTERVAL_S,
+    RECALL_CHECK_JITTER_S,
+    RECALL_ERROR_BACKOFF_STEPS_S,
+    RECALL_ERROR_JITTER_S,
     RECALL_MANUAL_COOLDOWN_S,
     RECALL_PROVIDERS,
     RECALL_RATE_LIMIT_BACKOFF_S,
     RECALL_STARTUP_DELAY_S,
+    RECALL_STARTUP_JITTER_S,
     RecallCheckResult,
     async_check_recalls,
+    compute_recall_jitter_s,
 )
 from .charging_stats import (
     ChargingStatsTracker,
@@ -579,6 +584,7 @@ class LepasCoordinator(DataUpdateCoordinator):
         self._maintenance_lock: threading.Lock = threading.Lock()
         self._recall_http_lock: asyncio.Lock = asyncio.Lock()
         self._recall_task: asyncio.Task | None = None
+        self._recall_error_streak: int = 0
         self._maintenance_tracker: MaintenanceTracker = MaintenanceTracker()
         self._maintenance_store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.maintenance")
         self.battery_capacity_kwh: float = self._configured_battery_capacity(opt)
@@ -965,11 +971,16 @@ class LepasCoordinator(DataUpdateCoordinator):
             last_ok_raw = self._maintenance_tracker.last_ok_at
         last_ok_dt = _parse_utc_iso(last_ok_raw)
         if last_ok_dt is None:
-            return float(RECALL_STARTUP_DELAY_S)
+            return float(RECALL_STARTUP_DELAY_S) + compute_recall_jitter_s(
+                RECALL_STARTUP_JITTER_S
+            )
         age = (now_utc - last_ok_dt).total_seconds()
         if age >= RECALL_CHECK_INTERVAL_S:
-            return float(RECALL_STARTUP_DELAY_S)
-        return max(60.0, float(RECALL_CHECK_INTERVAL_S) - max(0.0, age))
+            return float(RECALL_STARTUP_DELAY_S) + compute_recall_jitter_s(
+                RECALL_STARTUP_JITTER_S
+            )
+        remaining = max(60.0, float(RECALL_CHECK_INTERVAL_S) - max(0.0, age))
+        return remaining + compute_recall_jitter_s(RECALL_CHECK_JITTER_S)
 
     @callback
     def _arm_recall_timer(self, delay_s: float | None = None) -> None:
@@ -1068,12 +1079,27 @@ class LepasCoordinator(DataUpdateCoordinator):
             if self._timers.closing:
                 return res
 
-            if self.recall_check_enabled:
-                next_delay = (
-                    RECALL_CHECK_INTERVAL_S
-                    if res.status in ("ok", "invalid_vin")
-                    else RECALL_RATE_LIMIT_BACKOFF_S
+            if res.status in ("ok", "invalid_vin"):
+                self._recall_error_streak = 0
+                next_delay = float(RECALL_CHECK_INTERVAL_S) + compute_recall_jitter_s(
+                    RECALL_CHECK_JITTER_S
                 )
+            elif res.status == "rate_limited":
+                self._recall_error_streak = len(RECALL_ERROR_BACKOFF_STEPS_S)
+                next_delay = float(
+                    RECALL_RATE_LIMIT_BACKOFF_S
+                ) + compute_recall_jitter_s(RECALL_ERROR_JITTER_S)
+            else:
+                idx = min(
+                    self._recall_error_streak, len(RECALL_ERROR_BACKOFF_STEPS_S) - 1
+                )
+                self._recall_error_streak = min(
+                    self._recall_error_streak + 1, len(RECALL_ERROR_BACKOFF_STEPS_S)
+                )
+                next_delay = float(
+                    RECALL_ERROR_BACKOFF_STEPS_S[idx]
+                ) + compute_recall_jitter_s(RECALL_ERROR_JITTER_S)
+            if self.recall_check_enabled:
                 self._arm_recall_timer(next_delay)
             self.async_update_listeners()
             return res

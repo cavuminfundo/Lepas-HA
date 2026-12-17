@@ -16,6 +16,22 @@ dell'integrazione: aggiorna da **HACS → Lepas Connect → Aggiorna**.
 
 ## [Non rilasciato]
 
+## v1.39.1 — 2026-12-17
+
+### 🇬🇧 English
+
+- **Workshop Updates vs Safety Recalls Classification, Jittered Backoff & Portal Note (`core/recalls.py`, `coordinator.py`, `lepas-card.js`)**:
+  - Fixed camelCase **`typeLabel`** parsing from the official Lepas Italia VIN endpoint (`oj-vin/v1/check`), with sanitized fallback to `type_label` / `type` and full VIN redaction.
+  - Added pure ES2019 **`classifyRecallCampaigns`** in `lepas-card.js`: software/TSB workshop updates now display in **amber** (*"1 workshop update"* across warning chip, hero wrench dot, and modal badge), safety recalls remain **red** (*"1 dealer recall"*), and mixed or partial/truncated payloads fail safe to neutral *"workshop campaigns"* with alert severity; clarified in the modal note (`it` / `en` / `nl`) that all official API details are already displayed in-app and the external portal does not accept a VIN in the URL.
+  - Added randomized **jitter** to automatic recall checks (`30 s – 5 min` on startup/stale cache, `24 – 26 h` steady-state) to prevent synchronized traffic spikes, plus **progressive automatic retry backoff** (`1 h → 3 h → 6 h` + `0–15 min` jitter) on transient network/HTTP errors while keeping `6 h` + jitter on `429 rate_limited` and preserving the last valid cached result.
+
+### 🇮🇹 Italiano
+
+- **Distinzione Aggiornamenti/TSB vs Richiami, Jitter + Retry Progressivo e Nota Portale (`core/recalls.py`, `coordinator.py`, `lepas-card.js`)**:
+  - Corretto il parsing del campo camelCase **`typeLabel`** restituito dall'endpoint ufficiale Lepas Italia (`oj-vin/v1/check`), con fallback sanitizzato su `type_label` / `type` e oscuramento del VIN.
+  - Aggiunta la classificazione automatica in `lepas-card.js` (**`classifyRecallCampaigns`**, ES2019): gli aggiornamenti software / bollettini tecnici (`TSB`) sono ora mostrati in **ambra** (*"1 aggiornamento officina"* su chip avviso, pallino dell'icona chiave inglese e badge nella modale), i veri richiami di sicurezza restano in **rosso** (*"1 richiamo officina"*), mentre mix o elenchi incompleti usano in modo prudenziale *"interventi officina"*; aggiunta la nota chiara (`it` / `en` / `nl`) che i dettagli già mostrati in app rappresentano l'intero output dell'API ufficiale e che il portale web esterno non accetta il VIN nell'URL.
+  - Aggiunto **jitter casuale** ai controlli automatici (`30 s – 5 min` all'avvio se scaduti, `24 – 26 h` a regime) per distribuire il carico sul server e **retry automatico progressivo** (`1 h → 3 h → 6 h` + `0–15 min` di jitter) sugli errori temporanei di rete/server, mantenendo `6 h` + jitter su `429 rate_limited` e conservando sempre l'ultimo esito valido in cache.
+
 ## v1.39.0 — 2026-12-16
 
 ### 🇬🇧 English

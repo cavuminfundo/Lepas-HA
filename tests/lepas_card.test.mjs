@@ -8223,7 +8223,7 @@ test("warnsRow maintenance & recall chips: button without data-e, click + keyboa
     assert.equal(ch.hasAttribute("data-e"), false, "Maintenance warn chip must not carry data-e");
     assert.equal(ch.disabled, false, "car_in_use must not disable warnsRow maintenance chips");
   }
-  assert.equal(actionChips[0].textContent, "2 richiami officina");
+  assert.equal(actionChips[0].textContent, "2 interventi officina");
   assert.equal(actionChips[0].classList.contains("is-amber"), false);
   assert.equal(actionChips[1].textContent, "Tagliando tra 850 km");
   assert.equal(actionChips[1].classList.contains("is-amber"), true);
@@ -8255,7 +8255,7 @@ test("warnsRow maintenance & recall chips: button without data-e, click + keyboa
     "sensor.lepas_service_remaining_days": makeState("sensor.lepas_service_remaining_days", "18"),
   }, "it");
   const chipsDate = warnsRow.querySelectorAll('button.warn-chip.warn-chip--action[data-action-id="open_maintenance"]');
-  assert.equal(chipsDate[0].textContent, "1 richiamo officina");
+  assert.equal(chipsDate[0].textContent, "1 intervento officina");
   assert.equal(chipsDate[1].textContent, "Tagliando tra 18 giorni");
   assert.equal(chipsDate[1].classList.contains("is-amber"), true);
 
@@ -8606,6 +8606,326 @@ test("Maintenance settings form: focus/dirty/pending protection (AB-LEP-020), fa
     assert.ok(dict.maintCheckNowBtn && dict.maintCheckNowBtn.trim().length > 0);
     assert.ok(dict.maintSaveBtn && dict.maintSaveBtn.trim().length > 0);
   }
+});
+
+test("classifyRecallCampaigns pure helper covers empty/null, partial truncation, TSB/update, recall, mixed, and generic campaigns", () => {
+  const fn = LepasCard._helpers.classifyRecallCampaigns;
+  assert.equal(typeof fn, "function");
+
+  assert.deepEqual(fn([], 0), { kind: "campaign", severity: "none" });
+  assert.deepEqual(fn([], null), { kind: "campaign", severity: "none" });
+  assert.deepEqual(fn(null, undefined), { kind: "campaign", severity: "none" });
+  assert.deepEqual(fn([], 1), { kind: "campaign", severity: "alert" });
+  assert.deepEqual(fn([], 3), { kind: "campaign", severity: "alert" });
+
+  // Fail-safe: count > upgrades.length must never downgrade to warn
+  assert.deepEqual(fn([{ title: "TSB - SW update" }], 2), { kind: "campaign", severity: "alert" });
+
+  // TSB / workshop updates (type_label, typeLabel, whitespace fallback, title-only)
+  assert.deepEqual(
+    fn([{ title: "TSB - Aggiornamenti CIR, DMC e FCM T1G PHEV", type_label: null }], 1),
+    { kind: "update", severity: "warn" }
+  );
+  assert.deepEqual(
+    fn([{ title: "Campagna SW", type_label: "Aggiornamento" }], 1),
+    { kind: "update", severity: "warn" }
+  );
+  assert.deepEqual(
+    fn([{ title: "Campagna SW", typeLabel: "TSB" }], 1),
+    { kind: "update", severity: "warn" }
+  );
+  assert.deepEqual(
+    fn([{ title: "Campagna SW", typeLabel: "  ", type_label: "Firmware" }], 1),
+    { kind: "update", severity: "warn" }
+  );
+
+  // True recalls
+  assert.deepEqual(
+    fn([{ title: "Richiamo freni", type_label: "Richiamo" }], 1),
+    { kind: "recall", severity: "alert" }
+  );
+  assert.deepEqual(
+    fn([{ title: "Terugroepactie airbag", typeLabel: "Safety" }], 1),
+    { kind: "recall", severity: "alert" }
+  );
+  // Recall beats update keyword within same item
+  assert.deepEqual(
+    fn([{ title: "Richiamo aggiornamento centralina" }], 1),
+    { kind: "recall", severity: "alert" }
+  );
+
+  // Mixed recall + TSB -> campaign alert
+  assert.deepEqual(
+    fn([
+      { title: "Richiamo freni", type_label: "Richiamo" },
+      { title: "TSB - SW update", typeLabel: "TSB" },
+    ], 2),
+    { kind: "campaign", severity: "alert" }
+  );
+
+  // Generic non-recall campaigns -> campaign warn
+  assert.deepEqual(
+    fn([{ title: "Controllo cablaggio", type_label: "Campagna" }], 1),
+    { kind: "campaign", severity: "warn" }
+  );
+  assert.deepEqual(
+    fn([
+      { title: "TSB - SW update", type_label: "TSB" },
+      { title: "Ispezione guarnizioni", type_label: "Campagna" },
+    ], 2),
+    { kind: "campaign", severity: "warn" }
+  );
+});
+
+test("Recall vs TSB card DOM: amber update vs coral recall vs mixed/empty upgrades, .badge.is-amber CSS, and .maint-upgrade-type", () => {
+  const makeRecallState = (count, upgrades, lang = "it") => makeMaintHass({
+    "binary_sensor.lepas_recalls_pending": makeState("binary_sensor.lepas_recalls_pending", "on", {
+      count,
+      upgrades,
+      provider_country: "IT",
+    }),
+    "sensor.lepas_recalls_count": makeState("sensor.lepas_recalls_count", String(count), {
+      upgrades,
+      check_status: "ok",
+      provider_country: "IT",
+    }),
+  }, lang);
+
+  // 1. TSB with type_label: null -> amber update chip, is-warn dot, is-amber modal badge, .badge.is-amber in shadow CSS
+  const card = createCard({}, makeRecallState(1, [
+    { title: "TSB - Aggiornamenti CIR, DMC e FCM T1G PHEV", type_label: null },
+  ]));
+  const root = card.shadowRoot;
+  const styleText = root.querySelector("style").textContent;
+  assert.ok(styleText.includes(".badge.is-amber"), "Shadow style must include .badge.is-amber rule");
+  assert.ok(styleText.includes(".badge.is-coral"), "Shadow style must include .badge.is-coral rule");
+
+  const getChip = () => root.querySelector('[data-bind="warnsRow"] button.warn-chip[data-action-id="open_maintenance"]');
+  const dot = root.querySelector('[data-bind="maintBtnDot"]');
+  const badge = root.querySelector('[data-bind="maintRecallBadge"]');
+
+  assert.equal(getChip().textContent, "1 aggiornamento officina");
+  assert.equal(getChip().classList.contains("is-amber"), true);
+  assert.equal(dot.classList.contains("hidden"), false);
+  assert.equal(dot.classList.contains("is-warn"), true);
+  assert.equal(dot.classList.contains("is-alert"), false);
+  assert.equal(badge.classList.contains("is-amber"), true);
+  assert.equal(badge.classList.contains("is-coral"), false);
+  assert.equal(badge.textContent, "1 aggiornamento officina");
+  assert.equal(root.querySelectorAll(".maint-upgrade-type").length, 0);
+
+  // 2. TSB with type_label: "Aggiornamento" and camelCase typeLabel fallback -> renders .maint-upgrade-type
+  card.hass = makeRecallState(1, [{ title: "Campagna SW", type_label: "Aggiornamento" }]);
+  assert.equal(getChip().textContent, "1 aggiornamento officina");
+  assert.equal(getChip().classList.contains("is-amber"), true);
+  assert.equal(dot.classList.contains("is-warn"), true);
+  assert.equal(dot.classList.contains("is-alert"), false);
+  assert.equal(badge.classList.contains("is-amber"), true);
+  assert.equal(badge.textContent, "1 aggiornamento officina");
+  const typeTags1 = root.querySelectorAll(".maint-upgrade-type");
+  assert.equal(typeTags1.length, 1);
+  assert.equal(typeTags1[0].textContent, "Aggiornamento");
+
+  card.hass = makeRecallState(1, [{ title: "Aggiornamento OTA", typeLabel: "TSB" }]);
+  const typeTagsCamel = root.querySelectorAll(".maint-upgrade-type");
+  assert.equal(typeTagsCamel.length, 1);
+  assert.equal(typeTagsCamel[0].textContent, "TSB");
+  assert.equal(badge.classList.contains("is-amber"), true);
+
+  // 3. Multiple TSBs -> plural amber update text
+  card.hass = makeRecallState(2, [
+    { title: "TSB - Modulo CIR", type_label: "Aggiornamento" },
+    { title: "TSB - Modulo DMC", type_label: "TSB" },
+  ]);
+  assert.equal(getChip().textContent, "2 aggiornamenti officina");
+  assert.equal(getChip().classList.contains("is-amber"), true);
+  assert.equal(dot.classList.contains("is-warn"), true);
+  assert.equal(dot.classList.contains("is-alert"), false);
+  assert.equal(badge.classList.contains("is-amber"), true);
+  assert.equal(badge.textContent, "2 aggiornamenti officina");
+
+  // 4. Partial/truncated TSB payload (count=2, upgrades.length=1) -> fail-safe alert/coral
+  card.hass = makeRecallState(2, [{ title: "TSB - Modulo CIR", type_label: "TSB" }]);
+  assert.equal(getChip().textContent, "2 interventi officina");
+  assert.equal(getChip().classList.contains("is-amber"), false);
+  assert.equal(dot.classList.contains("is-alert"), true);
+  assert.equal(dot.classList.contains("is-warn"), false);
+  assert.equal(badge.classList.contains("is-coral"), true);
+  assert.equal(badge.textContent, "2 interventi officina");
+
+  // 5. True safety recall -> coral chip, is-alert dot, is-coral badge
+  card.hass = makeRecallState(1, [{ title: "Richiamo freni", type_label: "Richiamo" }]);
+  assert.equal(getChip().textContent, "1 richiamo officina");
+  assert.equal(getChip().classList.contains("is-amber"), false);
+  assert.equal(dot.classList.contains("is-alert"), true);
+  assert.equal(dot.classList.contains("is-warn"), false);
+  assert.equal(badge.classList.contains("is-coral"), true);
+  assert.equal(badge.classList.contains("is-amber"), false);
+  assert.equal(badge.textContent, "1 richiamo officina");
+  assert.equal(root.querySelector(".maint-upgrade-type").textContent, "Richiamo");
+
+  // 6. Mixed (1 recall + 1 TSB) -> "2 interventi officina" with alert/coral
+  card.hass = makeRecallState(2, [
+    { title: "Richiamo freni", type_label: "Richiamo" },
+    { title: "TSB - Aggiornamento BMS", type_label: "Aggiornamento" },
+  ]);
+  assert.equal(getChip().textContent, "2 interventi officina");
+  assert.equal(getChip().classList.contains("is-amber"), false);
+  assert.equal(dot.classList.contains("is-alert"), true);
+  assert.equal(dot.classList.contains("is-warn"), false);
+  assert.equal(badge.classList.contains("is-coral"), true);
+  assert.equal(badge.textContent, "2 interventi officina");
+
+  // 7. Empty upgrades with count=1 -> "1 intervento officina" with alert/coral
+  card.hass = makeRecallState(1, []);
+  assert.equal(getChip().textContent, "1 intervento officina");
+  assert.equal(getChip().classList.contains("is-amber"), false);
+  assert.equal(dot.classList.contains("is-alert"), true);
+  assert.equal(dot.classList.contains("is-warn"), false);
+  assert.equal(badge.classList.contains("is-coral"), true);
+  assert.equal(badge.textContent, "1 intervento officina");
+
+  card.disconnectedCallback();
+});
+
+test("Maintenance i18n (IT/EN/NL {n}/{country} placeholders, portal note) and car_in_use modal access (AB-LEP-016)", () => {
+  const h = LepasCard._helpers;
+  assert.equal(h.getTexts("it").maintRecallOkBadge, "Nessun richiamo");
+  assert.equal(h.getTexts("en").maintRecallOkBadge, "No recalls");
+  assert.equal(h.getTexts("nl").maintRecallOkBadge, "Geen terugroepacties");
+
+  for (const lang of ["it", "en", "nl"]) {
+    const t = h.getTexts(lang);
+    assert.ok(t.maintWarnUpdateOne && !t.maintWarnUpdateOne.includes("{n}"));
+    assert.ok(t.maintWarnUpdateMany && t.maintWarnUpdateMany.includes("{n}"));
+    assert.ok(t.maintWarnCampaignOne && !t.maintWarnCampaignOne.includes("{n}"));
+    assert.ok(t.maintWarnCampaignMany && t.maintWarnCampaignMany.includes("{n}"));
+    assert.ok(t.maintProviderNoteIt && t.maintProviderNoteIt.includes("VIN"));
+    assert.ok(t.maintProviderNoteGeneric && t.maintProviderNoteGeneric.includes("{country}") && t.maintProviderNoteGeneric.includes("VIN"));
+  }
+
+  // IT portal note (IT)
+  const cardIt = createCard({}, makeMaintHass({
+    "binary_sensor.lepas_high_voltage_active": makeState("binary_sensor.lepas_high_voltage_active", "on", { car_in_use: true }),
+    "binary_sensor.lepas_recalls_pending": makeState("binary_sensor.lepas_recalls_pending", "on", {
+      count: 1,
+      upgrades: [{ title: "TSB - Aggiornamenti CIR", type_label: "Aggiornamento" }],
+      provider_country: "IT",
+    }),
+    "sensor.lepas_recalls_count": makeState("sensor.lepas_recalls_count", "1", {
+      upgrades: [{ title: "TSB - Aggiornamenti CIR", type_label: "Aggiornamento" }],
+      provider_country: "IT",
+      check_status: "ok",
+    }),
+  }, "it"));
+  const rootIt = cardIt.shadowRoot;
+  assert.equal(rootIt.querySelector('[data-bind="maintProviderNote"]').textContent, h.getTexts("it").maintProviderNoteIt);
+  // AB-LEP-016: opening modal via maintBtn works while car_in_use = true
+  const maintBtnIt = rootIt.querySelector('[data-bind="maintBtn"]');
+  assert.equal(maintBtnIt.disabled, false);
+  maintBtnIt.click();
+  assert.equal(rootIt.querySelector('[data-bind="maintDialog"]').open, true);
+  cardIt.disconnectedCallback();
+
+  // EN singular + plural {n} + generic {country} + car_in_use chip click
+  const cardEn = createCard({}, makeMaintHass({
+    "binary_sensor.lepas_high_voltage_active": makeState("binary_sensor.lepas_high_voltage_active", "on", { car_in_use: true }),
+    "binary_sensor.lepas_recalls_pending": makeState("binary_sensor.lepas_recalls_pending", "on", {
+      count: 1,
+      upgrades: [{ title: "TSB - BMS firmware", type_label: "Update" }],
+      provider_country: "DE",
+    }),
+    "sensor.lepas_recalls_count": makeState("sensor.lepas_recalls_count", "1", {
+      upgrades: [{ title: "TSB - BMS firmware", type_label: "Update" }],
+      provider_country: "DE",
+      check_status: "ok",
+    }),
+  }, "en"));
+  const rootEn = cardEn.shadowRoot;
+  assert.equal(rootEn.querySelector('[data-bind="warnsRow"] button.warn-chip[data-action-id="open_maintenance"]').textContent, "1 workshop update");
+  assert.equal(
+    rootEn.querySelector('[data-bind="maintProviderNote"]').textContent,
+    "Official (DE) data already shown in full here: the external portal does not accept a VIN in the URL."
+  );
+
+  cardEn.hass = makeMaintHass({
+    "binary_sensor.lepas_high_voltage_active": makeState("binary_sensor.lepas_high_voltage_active", "on", { car_in_use: true }),
+    "binary_sensor.lepas_recalls_pending": makeState("binary_sensor.lepas_recalls_pending", "on", {
+      count: 2,
+      upgrades: [
+        { title: "TSB - BMS firmware", type_label: "Update" },
+        { title: "TSB - VCU firmware", type_label: "Update" },
+      ],
+      provider_country: "DE",
+    }),
+    "sensor.lepas_recalls_count": makeState("sensor.lepas_recalls_count", "2", {
+      upgrades: [
+        { title: "TSB - BMS firmware", type_label: "Update" },
+        { title: "TSB - VCU firmware", type_label: "Update" },
+      ],
+      provider_country: "DE",
+      check_status: "ok",
+    }),
+  }, "en");
+  const enChip = rootEn.querySelector('[data-bind="warnsRow"] button.warn-chip[data-action-id="open_maintenance"]');
+  assert.equal(enChip.textContent, "2 workshop updates");
+  assert.equal(enChip.classList.contains("is-amber"), true);
+  assert.equal(rootEn.querySelector('[data-bind="maintRecallBadge"]').textContent, "2 workshop updates");
+  assert.equal(rootEn.querySelector('[data-bind="maintRecallBadge"]').classList.contains("is-amber"), true);
+  assert.equal(enChip.disabled, false);
+  enChip.click();
+  assert.equal(rootEn.querySelector('[data-bind="maintDialog"]').open, true);
+  cardEn.disconnectedCallback();
+
+  // NL singular + plural campaign {n} + {country} + IT portal note
+  const cardNl = createCard({}, makeMaintHass({
+    "binary_sensor.lepas_high_voltage_active": makeState("binary_sensor.lepas_high_voltage_active", "on", { car_in_use: true }),
+    "binary_sensor.lepas_recalls_pending": makeState("binary_sensor.lepas_recalls_pending", "on", {
+      count: 1,
+      upgrades: [{ title: "TSB - Software update", type_label: "Update" }],
+      provider_country: "IT",
+    }),
+    "sensor.lepas_recalls_count": makeState("sensor.lepas_recalls_count", "1", {
+      upgrades: [{ title: "TSB - Software update", type_label: "Update" }],
+      provider_country: "IT",
+      check_status: "ok",
+    }),
+  }, "nl"));
+  const rootNl = cardNl.shadowRoot;
+  assert.equal(rootNl.querySelector('[data-bind="warnsRow"] button.warn-chip[data-action-id="open_maintenance"]').textContent, "1 werkplaatsupdate");
+  assert.equal(rootNl.querySelector('[data-bind="maintProviderNote"]').textContent, h.getTexts("nl").maintProviderNoteIt);
+
+  cardNl.hass = makeMaintHass({
+    "binary_sensor.lepas_high_voltage_active": makeState("binary_sensor.lepas_high_voltage_active", "on", { car_in_use: true }),
+    "binary_sensor.lepas_recalls_pending": makeState("binary_sensor.lepas_recalls_pending", "on", {
+      count: 2,
+      upgrades: [
+        { title: "Terugroepactie remmen", type_label: "Terugroepactie" },
+        { title: "TSB - Software update", type_label: "Update" },
+      ],
+      provider_country: "NL",
+    }),
+    "sensor.lepas_recalls_count": makeState("sensor.lepas_recalls_count", "2", {
+      upgrades: [
+        { title: "Terugroepactie remmen", type_label: "Terugroepactie" },
+        { title: "TSB - Software update", type_label: "Update" },
+      ],
+      provider_country: "NL",
+      check_status: "ok",
+    }),
+  }, "nl");
+  const nlChip = rootNl.querySelector('[data-bind="warnsRow"] button.warn-chip[data-action-id="open_maintenance"]');
+  assert.equal(nlChip.textContent, "2 werkplaatsacties");
+  assert.equal(nlChip.classList.contains("is-amber"), false);
+  assert.equal(rootNl.querySelector('[data-bind="maintRecallBadge"]').textContent, "2 werkplaatsacties");
+  assert.equal(rootNl.querySelector('[data-bind="maintRecallBadge"]').classList.contains("is-coral"), true);
+  assert.equal(
+    rootNl.querySelector('[data-bind="maintProviderNote"]').textContent,
+    "Officiële (NL) gegevens worden hier al volledig getoond: het externe portaal accepteert geen VIN in de URL."
+  );
+  rootNl.querySelector('[data-bind="maintBtn"]').click();
+  assert.equal(rootNl.querySelector('[data-bind="maintDialog"]').open, true);
+  cardNl.disconnectedCallback();
 });
 
 

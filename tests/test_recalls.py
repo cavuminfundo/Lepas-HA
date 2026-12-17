@@ -12,15 +12,20 @@ import pytest
 from custom_components.lepas.core.recalls import (
     MAX_RECALL_RESPONSE_BYTES,
     RECALL_CHECK_INTERVAL_S,
+    RECALL_CHECK_JITTER_S,
+    RECALL_ERROR_BACKOFF_STEPS_S,
+    RECALL_ERROR_JITTER_S,
     RECALL_HTTP_TIMEOUT_S,
     RECALL_MANUAL_COOLDOWN_S,
     RECALL_PROVIDERS,
     RECALL_RATE_LIMIT_BACKOFF_S,
     RECALL_STARTUP_DELAY_S,
+    RECALL_STARTUP_JITTER_S,
     RecallCheckResult,
     RecallProvider,
     RecallUpgrade,
     async_check_recalls,
+    compute_recall_jitter_s,
     is_valid_vin,
 )
 
@@ -324,3 +329,76 @@ async def test_rate_limit_http_errors_timeouts_and_invalid_payloads(caplog):
         assert r_bad.error_code == "invalid_payload"
 
     assert SAMPLE_VIN.lower() not in caplog.text.lower()
+
+
+async def test_check_recalls_parses_camel_case_type_label_and_priority(caplog):
+    caplog.set_level(logging.DEBUG)
+    mixed_vin = (
+        SAMPLE_VIN[:5].lower() + SAMPLE_VIN[5:10].upper() + SAMPLE_VIN[10:].lower()
+    )
+    payload = {
+        "success": True,
+        "count": 5,
+        "upgrades": [
+            {"title": "TSB - Aggiornamenti CIR", "typeLabel": "TSB"},
+            {
+                "title": "Precedence check",
+                "typeLabel": "Camel",
+                "type_label": "Snake",
+                "type": "Legacy",
+            },
+            {
+                "title": "Fallback from empty/control typeLabel to type_label",
+                "typeLabel": "\x00\n  ",
+                "type_label": "SnakeFallback",
+                "type": "Legacy",
+            },
+            {
+                "title": "Fallback to legacy type",
+                "typeLabel": "   ",
+                "type_label": "\x07",
+                "type": "LegacyFallback",
+            },
+            {
+                "title": "VIN in camelCase typeLabel",
+                "typeLabel": f"TSB {mixed_vin}",
+            },
+        ],
+    }
+    session = _FakeSession(
+        lambda *_a, **_kw: _FakeResponse(200, json.dumps(payload).encode("utf-8"))
+    )
+    res = await async_check_recalls(session, SAMPLE_VIN)
+    assert res.status == "ok"
+    assert res.upgrades == (
+        RecallUpgrade(title="TSB - Aggiornamenti CIR", type_label="TSB"),
+        RecallUpgrade(title="Precedence check", type_label="Camel"),
+        RecallUpgrade(
+            title="Fallback from empty/control typeLabel to type_label",
+            type_label="SnakeFallback",
+        ),
+        RecallUpgrade(title="Fallback to legacy type", type_label="LegacyFallback"),
+        RecallUpgrade(title="VIN in camelCase typeLabel", type_label="TSB [REDACTED]"),
+    )
+    assert SAMPLE_VIN.lower() not in repr(res).lower()
+    assert SAMPLE_VIN.lower() not in caplog.text.lower()
+
+
+def test_jitter_and_backoff_constants_and_helper():
+    assert RECALL_CHECK_JITTER_S == 7200
+    assert RECALL_STARTUP_JITTER_S == 270
+    assert RECALL_ERROR_BACKOFF_STEPS_S == (3600, 10800, 21600)
+    assert RECALL_ERROR_JITTER_S == 900
+
+    assert compute_recall_jitter_s(0) == 0.0
+    assert compute_recall_jitter_s(-5) == 0.0
+    assert compute_recall_jitter_s(True) == 0.0
+    assert compute_recall_jitter_s(False) == 0.0
+    assert compute_recall_jitter_s(float("nan")) == 0.0
+    assert compute_recall_jitter_s(float("inf")) == 0.0
+    assert compute_recall_jitter_s(float("-inf")) == 0.0
+
+    for _ in range(25):
+        val = compute_recall_jitter_s(270)
+        assert isinstance(val, float)
+        assert 0.0 <= val <= 270.0
