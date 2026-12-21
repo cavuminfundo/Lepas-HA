@@ -43,6 +43,8 @@ DEPARTURE_TICK = "departure_tick"  # programmatore locale partenze/ricarica (sop
 CMD_PROBE = "cmd_probe"          # sonda passiva post-comando chiusure
 CHARGE_PLUGIN_DEBOUNCE = "charge_plugin_debounce"
 RECALL_CHECK = "recall_check"      # controllo richiami via VIN (non tocca l'auto, fuori da GRUPPO_POLL)
+VEHICLE_MESSAGES = "vehicle_messages"
+THEFT_ALARM_EXPIRY = "theft_alarm_expiry"
 
 # Timer legati all'interruttore «Aggiornamento automatico»: si spengono TUTTI insieme.
 # Il keep-alive NON è del gruppo — tiene viva la sessione (nessun contatto con l'auto) e

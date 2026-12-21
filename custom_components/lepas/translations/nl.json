@@ -209,6 +209,9 @@
       },
       "service_due": {
         "name": "Onderhoud nodig"
+      },
+      "theft_alarm": {
+        "name": "Diefstalalarm"
       }
     },
     "button": {
@@ -519,6 +522,9 @@
       },
       "service_remaining_days": {
         "name": "Resterende dagen tot onderhoud"
+      },
+      "last_vehicle_message": {
+        "name": "Laatste voertuigbericht"
       }
     },
     "switch": {

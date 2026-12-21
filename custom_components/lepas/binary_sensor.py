@@ -45,6 +45,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
         ents.append(LepasRecallsPendingBinary(coord))
     if entity_allowed(coord, "binary_sensor", "service_due"):
         ents.append(LepasServiceDueBinary(coord))
+    ents.append(LepasTheftAlarmBinary(coord))
     add(ents)
 
 
@@ -300,4 +301,42 @@ class LepasServiceDueBinary(LepasEntity, BinarySensorEntity):
             "due_reason": snap.due_reason,
             "km_remaining": snap.km_remaining,
             "days_remaining": snap.days_remaining,
+        }
+
+
+class LepasTheftAlarmBinary(LepasEntity, BinarySensorEntity):
+    """Safety binary sensor active while a recent vehicle theft alarm is unreset."""
+
+    _attr_device_class = BinarySensorDeviceClass.SAFETY
+
+    def __init__(self, coord) -> None:
+        super().__init__(
+            coord,
+            "Lepas Theft alarm",
+            "theft_alarm",
+            object_id=f"{ID_PREFIX}_theft_alarm",
+            entity_id_format=ENTITY_ID_FORMAT,
+            translation_key="theft_alarm",
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.coordinator.messages_snapshot().get("theft_alarm_active"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        snap = self.coordinator.messages_snapshot()
+        recent = snap.get("recent_messages") or []
+        last_alarm = next(
+            (
+                m
+                for m in recent
+                if isinstance(m, dict) and m.get("category") == "theft_alarm"
+            ),
+            None,
+        )
+        return {
+            "timestamp": snap.get("theft_alarm_timestamp"),
+            "last_title": last_alarm.get("title") if last_alarm else None,
+            "last_content": last_alarm.get("content") if last_alarm else None,
         }

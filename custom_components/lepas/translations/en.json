@@ -209,6 +209,9 @@
       },
       "service_due": {
         "name": "Service due"
+      },
+      "theft_alarm": {
+        "name": "Theft alarm"
       }
     },
     "button": {
@@ -519,6 +522,9 @@
       },
       "service_remaining_days": {
         "name": "Service remaining days"
+      },
+      "last_vehicle_message": {
+        "name": "Last vehicle message"
       }
     },
     "switch": {

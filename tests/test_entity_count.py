@@ -34,8 +34,8 @@ from custom_components.lepas.const import (
 # 110 -> 109 (107 attive + 1 disabilitata di default): `sunshadeState` nasce con
 # `entity_registry_enabled_default = False` (27 nel registro, 26 attive in `hass.states`).
 ATTESO = {
-    "binary_sensor": 28,
-    "sensor": 57,
+    "binary_sensor": 29,
+    "sensor": 58,
     "button": 19,
     "switch": 32,
     "cover": 3,
@@ -86,7 +86,8 @@ ATTESO = {
 # `switch.lepas_home_charge_power_auto`, `number.lepas_home_charge_power`) -> 151.
 # 2026-11-28: +1 entità durata preriscaldamento partenza rapida (`number.lepas_quick_departure_preclimate_duration`) -> 152.
 # 2026-12-16: +8 entità manutenzione e richiami VIN (+2 binary_sensor, +3 sensor, +2 button, +1 switch) -> 160.
-TOTALE_ATTESO = 160
+# 2026-12-21: +2 entità messaggi veicolo (+1 binary_sensor theft_alarm, +1 sensor last_vehicle_message) -> 162.
+TOTALE_ATTESO = 162
 
 
 def test_totale_dichiarato_coerente():

@@ -98,9 +98,20 @@ def test_il_gruppo_poll_copre_ogni_timer_che_contatta_il_cloud():
     #                    acceso per sempre, e il pulsante «Sveglia auto» tornerebbe inutilizzabile;
     #   DEPARTURE_TICK → programmatore locale partenze/ricarica: deve continuare a funzionare
     #                    anche con l'interruttore «Aggiornamento automatico» su OFF;
-    #   RECALL_CHECK   → controllo periodico richiami sul portale pubblico (1x/24h): non contatta
-    #                    mai il cloud Chery né sveglia l'auto, governato da switch.lepas_recall_check.
-    senza_contatto = {KEEPALIVE, timers.AWAKE, timers.DEPARTURE_TICK, timers.RECALL_CHECK}
+    #   RECALL_CHECK       → controllo periodico richiami sul portale pubblico (1x/24h): non contatta
+    #                        mai il cloud Chery né sveglia l'auto, governato da switch.lepas_recall_check.
+    #   VEHICLE_MESSAGES   → legge solo la inbox BFF (getUnread/pagingToC, isSetRead=False): non
+    #                        sveglia mai l'auto (zero consumo batteria 12V).
+    #   THEFT_ALARM_EXPIRY → puro conto alla rovescia locale (analogo ad AWAKE) che fa scadere
+    #                        binary_sensor.lepas_theft_alarm dopo 30 min anche con poll spento.
+    senza_contatto = {
+        KEEPALIVE,
+        timers.AWAKE,
+        timers.DEPARTURE_TICK,
+        timers.RECALL_CHECK,
+        timers.VEHICLE_MESSAGES,
+        timers.THEFT_ALARM_EXPIRY,
+    }
     tutti = {v for k, v in vars(timers).items()
              if k.isupper() and isinstance(v, str) and not k.startswith("_")}
     fuori_gruppo = tutti - set(GRUPPO_POLL)

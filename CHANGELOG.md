@@ -16,6 +16,24 @@ dell'integrazione: aggiorna da **HACS → Lepas Connect → Aggiorna**.
 
 ## [Non rilasciato]
 
+## v1.40.0 — 2026-12-21
+
+### 🇬🇧 English
+
+- **Vehicle Messages Inbox & Theft Alarm Detection (`core/messages.py`, `coordinator.py`, `sensor.py`, `binary_sensor.py`)**:
+  - Added cloud-only polling of the official Lepas BFF Message Center (`GET /message/v1/message/inbox/inboxs/C/getUnread` every 2 minutes + `POST /message/v1/message/inbox/inboxs/C/pagingToC` reconciliation every 15 minutes) with **`isSetRead: false`**, so messages are never marked as read in the official app and the vehicle is never woken up (zero 12V battery drain).
+  - Added two always-enabled entities: **`sensor.lepas_last_vehicle_message`** (last message title truncated to 255 chars, with `category`, `content`, `timestamp`, `unread`, `has_unread`, `recent_messages`, `last_sync`) and **`binary_sensor.lepas_theft_alarm`** (`device_class: safety`, auto-resets after 30 minutes or on a real unlock / engine-start transition after the alarm timestamp).
+  - Added the **`lepas_vehicle_message`** Home Assistant event bus trigger with multilingual classification (`theft_alarm`, `battery_preheat`, `scheduled_climate`, `other`), persistent `Store` deduplication (silent cold-boot seeding, zero duplicate events on restart), HTML/control-char/VIN redaction across entities and diagnostics, and bounded auth handling (max 1 retry on `401` / `code=="1"`, zero refresh on `403`, never raises `ConfigEntryAuthFailed`).
+  - Documented entities, automation example, and account behavior in `README.md` (note: Chery populates vehicle messages only on the primary owner account `authorizeType: 0`; secondary shared accounts `authorizeType: 1` remain cleanly empty without errors).
+
+### 🇮🇹 Italiano
+
+- **Messaggi del Veicolo & Rilevamento Allarme Antifurto (`core/messages.py`, `coordinator.py`, `sensor.py`, `binary_sensor.py`)**:
+  - Aggiunto il polling solo cloud del Centro Messaggi BFF ufficiale Lepas (`GET /message/v1/message/inbox/inboxs/C/getUnread` ogni 2 minuti + riconciliazione `POST /message/v1/message/inbox/inboxs/C/pagingToC` ogni 15 minuti) con **`isSetRead: false`**, così i messaggi non vengono mai segnati come letti sull'app ufficiale e l'auto non viene mai svegliata (zero consumo batteria 12V).
+  - Aggiunte due entità sempre abilitate: **`sensor.lepas_last_vehicle_message`** (titolo dell'ultimo messaggio troncato a 255 caratteri, con attributi `category`, `content`, `timestamp`, `unread`, `has_unread`, `recent_messages`, `last_sync`) e **`binary_sensor.lepas_theft_alarm`** (`device_class: safety`, con auto-reset dopo 30 minuti o su sblocco serratura / accensione motore successivi all'orario dell'allarme).
+  - Aggiunto l'evento sul bus Home Assistant **`lepas_vehicle_message`** con classificazione multilingua (`theft_alarm`, `battery_preheat`, `scheduled_climate`, `other`), deduplicazione persistente su `Store` (seeding silenzioso al cold-boot, zero duplicati al riavvio), redazione HTML/control-char/VIN su entità e diagnostica e gestione auth prudente (max 1 retry su `401` / `code=="1"`, zero refresh su `403`, nessun `ConfigEntryAuthFailed`).
+  - Aggiornato `README.md` con spiegazione entità, esempio YAML di automazione e nota sul comportamento degli account (il cloud Chery popola i «Messaggi del veicolo» solo sull'account proprietario `authorizeType: 0`; sugli account secondari/condivisi `authorizeType: 1` la inbox resta vuota senza errori).
+
 ## v1.39.1 — 2026-12-17
 
 ### 🇬🇧 English

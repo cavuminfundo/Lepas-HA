@@ -328,6 +328,13 @@ async def async_get_config_entry_diagnostics(
                 redacted_maint = _scrub_vin(redacted_maint, v)
         diag["maintenance"] = redacted_maint
 
+    if hasattr(coordinator, "messages_snapshot"):
+        redacted_msgs = async_redact_data(coordinator.messages_snapshot(), TO_REDACT)
+        for v in dict.fromkeys((vin, vin.upper(), vin.lower())):
+            if v:
+                redacted_msgs = _scrub_vin(redacted_msgs, v)
+        diag["vehicle_messages"] = redacted_msgs
+
     # Monitor diagnostico (diag.py), presente solo se attivo: ring buffer + contatori.
     # Gli eventi sono GIÀ redatti alla cattura; qui passano comunque dalla redazione
     # standard — difesa in profondità, come per realtime/fields sopra.

@@ -62,6 +62,11 @@ from .const import (
     PROBE_MQTT_GRACE_S, CMD_PROBE_DELAYS_S,
     LOCATION_FALLBACK_COOLDOWN_S, GPS_REALIGN_WAIT_S,
 )
+from .core.messages import (
+    check_unread as async_check_messages_unread,
+    fetch_vehicle_messages as async_fetch_vehicle_messages,
+    normalize_send_time,
+)
 from .core.probe import valid_coord
 from .core.recalls import (
     RECALL_CHECK_INTERVAL_S,
@@ -107,8 +112,14 @@ from .scheduler import (
 from .timers import (
     TimerRegistry, GRUPPO_POLL,
     KEEPALIVE, POLL, HV_POLL, STARTUP_PROBE, DRIVE_WATCH, AWAKE, DEPARTURE_TICK, CMD_PROBE,
-    CHARGE_PLUGIN_DEBOUNCE, RECALL_CHECK,
+    CHARGE_PLUGIN_DEBOUNCE, RECALL_CHECK, VEHICLE_MESSAGES, THEFT_ALARM_EXPIRY,
 )
+
+VEHICLE_MESSAGES_POLL_S = 120
+VEHICLE_MESSAGES_FULL_SYNC_S = 900
+THEFT_ALARM_ACTIVE_WINDOW_S = 1800
+VEHICLE_MESSAGES_MAX_RECENT = 10
+VEHICLE_MESSAGES_MAX_SEEN = 100
 
 # Cert minimi per il mutual-TLS MQTT (il .cer del server non serve a tls_set, come nel bridge).
 REQUIRED_CERTS = ("ca.pem", "client.pem", "client.key")
@@ -587,6 +598,21 @@ class LepasCoordinator(DataUpdateCoordinator):
         self._recall_error_streak: int = 0
         self._maintenance_tracker: MaintenanceTracker = MaintenanceTracker()
         self._maintenance_store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.maintenance")
+        # Dedicated lock for vehicle inbox state (never nested with _state_lock: AB-LEP-007).
+        self._messages_lock: threading.Lock = threading.Lock()
+        self._messages_http_lock: asyncio.Lock = asyncio.Lock()
+        self._messages_refresh_lock: asyncio.Lock = asyncio.Lock()
+        self._messages_task: asyncio.Task | None = None
+        self._messages_store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.messages")
+        self._messages_seen_ids: list[str] = []
+        self._messages_seeded: bool = False
+        self._messages_recent: list[dict[str, Any]] = []
+        self._messages_has_unread: bool = False
+        self._theft_alarm_active_until: float = 0.0
+        self._theft_alarm_send_time: int = 0
+        self._theft_alarm_timestamp: str | None = None
+        self._messages_last_sync: str | None = None
+        self._messages_last_full_sync_mono: float = 0.0
         self.battery_capacity_kwh: float = self._configured_battery_capacity(opt)
         # Impronta dell'ultima telemetria vista, per accorgersi di quando cambia davvero.
         # `None` = nessuna lettura ancora fatta in questa sessione.
@@ -964,6 +990,406 @@ class LepasCoordinator(DataUpdateCoordinator):
             await self._maintenance_store.async_save(self._maintenance_store_payload())
         except Exception as err:  # noqa: BLE001 — unload must not fail on store I/O
             _LOGGER.warning("Lepas: failed to flush maintenance store (%s)", type(err).__name__)
+
+    def _messages_store_payload_locked(self) -> dict[str, Any]:
+        return {
+            "seen_ids": list(self._messages_seen_ids),
+            "seeded": self._messages_seeded,
+            "recent": [dict(m) for m in self._messages_recent],
+            "has_unread": self._messages_has_unread,
+            "theft_alarm_active_until": self._theft_alarm_active_until,
+            "theft_alarm_send_time": self._theft_alarm_send_time,
+            "theft_alarm_timestamp": self._theft_alarm_timestamp,
+            "last_sync": self._messages_last_sync,
+        }
+
+    def _messages_store_payload(self) -> dict[str, Any]:
+        with self._messages_lock:
+            return self._messages_store_payload_locked()
+
+    async def _async_save_messages_store(self, payload: dict[str, Any]) -> None:
+        try:
+            await self._messages_store.async_save(payload)
+        except Exception as err:  # noqa: BLE001 — store I/O failure must not break inbox state
+            _LOGGER.warning("Lepas: failed to save messages store (%s)", type(err).__name__)
+
+    @callback
+    def _cancel_messages_task_cb(self) -> None:
+        if self._messages_task is not None and not self._messages_task.done():
+            self._messages_task.cancel()
+
+    async def async_cancel_messages_task(self) -> None:
+        """Cancel any in-flight vehicle messages task and wait for cancellation."""
+        task = self._messages_task
+        if task is not None and not task.done():
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+        self._messages_task = None
+
+    async def async_flush_messages(self) -> None:
+        """Cancel in-flight vehicle messages task and flush state to Store on unload."""
+        await self.async_cancel_messages_task()
+        try:
+            await self._messages_store.async_save(self._messages_store_payload())
+        except Exception as err:  # noqa: BLE001 — unload must not fail on store I/O
+            _LOGGER.warning("Lepas: failed to flush messages store (%s)", type(err).__name__)
+
+    def messages_snapshot(self) -> dict[str, Any]:
+        """Return a thread-safe snapshot of vehicle inbox messages and theft alarm state."""
+        now = time.time()
+        with self._messages_lock:
+            active = self._theft_alarm_active_until > now
+            recent = [dict(m) for m in self._messages_recent]
+            return {
+                "last_message": dict(recent[0]) if recent else None,
+                "recent_messages": recent,
+                "has_unread": self._messages_has_unread,
+                "theft_alarm_active": active,
+                "theft_alarm_timestamp": self._theft_alarm_timestamp if active else None,
+                "last_sync": self._messages_last_sync,
+            }
+
+    @callback
+    def _arm_theft_alarm_expiry(self, active_until: float) -> None:
+        if self._timers.closing:
+            return
+        delay = max(1.0, float(active_until) - time.time())
+        self._timers.arm(
+            THEFT_ALARM_EXPIRY,
+            lambda: async_call_later(self.hass, delay, self._theft_alarm_expiry_cb),
+        )
+
+    async def _theft_alarm_expiry_cb(self, _now) -> None:
+        self._timers.cancel(THEFT_ALARM_EXPIRY)
+        with self._messages_lock:
+            if self._theft_alarm_active_until <= 0.0:
+                return
+            if self._theft_alarm_active_until > time.time():
+                remaining_until = self._theft_alarm_active_until
+                payload = None
+            else:
+                self._theft_alarm_active_until = 0.0
+                self._theft_alarm_send_time = 0
+                self._theft_alarm_timestamp = None
+                remaining_until = 0.0
+                payload = self._messages_store_payload_locked()
+        if payload is None:
+            if not self._timers.closing:
+                self._arm_theft_alarm_expiry(remaining_until)
+            return
+        await self._async_save_messages_store(payload)
+        if not self._timers.closing:
+            self.async_update_listeners()
+
+    async def async_start_vehicle_messages(self) -> None:
+        """Load persisted inbox state before arming the polling and alarm expiry timers."""
+        raw: Any = None
+        try:
+            raw = await self._messages_store.async_load()
+        except Exception as err:  # noqa: BLE001 — corrupt store must fall back to unseeded state
+            _LOGGER.warning("Lepas: failed to load messages store (%s)", type(err).__name__)
+            raw = None
+
+        now = time.time()
+        rearm_until: float | None = None
+        if isinstance(raw, dict):
+            raw_seen = raw.get("seen_ids")
+            seen_ids = (
+                list(
+                    dict.fromkeys(
+                        s.strip()
+                        for s in raw_seen
+                        if isinstance(s, str) and s.strip()
+                    )
+                )[:VEHICLE_MESSAGES_MAX_SEEN]
+                if isinstance(raw_seen, list)
+                else []
+            )
+            raw_recent = raw.get("recent")
+            recent = (
+                [dict(item) for item in raw_recent if isinstance(item, dict)][
+                    :VEHICLE_MESSAGES_MAX_RECENT
+                ]
+                if isinstance(raw_recent, list)
+                else []
+            )
+            seeded = raw.get("seeded") is True
+            has_unread = raw.get("has_unread") is True
+            last_sync = raw.get("last_sync") if isinstance(raw.get("last_sync"), str) else None
+            raw_until = raw.get("theft_alarm_active_until")
+            active_until = (
+                float(raw_until)
+                if isinstance(raw_until, (int, float))
+                and not isinstance(raw_until, bool)
+                and math.isfinite(raw_until)
+                else 0.0
+            )
+            if active_until > now:
+                alarm_send_time = normalize_send_time(raw.get("theft_alarm_send_time"))
+                alarm_ts = (
+                    raw.get("theft_alarm_timestamp")
+                    if isinstance(raw.get("theft_alarm_timestamp"), str)
+                    else None
+                )
+                rearm_until = active_until
+            else:
+                active_until = 0.0
+                alarm_send_time = 0
+                alarm_ts = None
+
+            with self._messages_lock:
+                self._messages_seen_ids = seen_ids
+                self._messages_seeded = seeded
+                self._messages_recent = recent
+                self._messages_has_unread = has_unread
+                self._messages_last_sync = last_sync
+                self._theft_alarm_active_until = active_until
+                self._theft_alarm_send_time = alarm_send_time
+                self._theft_alarm_timestamp = alarm_ts
+
+        if self._timers.closing:
+            return
+        if rearm_until is not None:
+            self._arm_theft_alarm_expiry(rearm_until)
+        if not self._timers.is_armed(VEHICLE_MESSAGES):
+            self._timers.arm(
+                VEHICLE_MESSAGES,
+                lambda: async_track_time_interval(
+                    self.hass,
+                    self._vehicle_messages_timer_cb,
+                    timedelta(seconds=VEHICLE_MESSAGES_POLL_S),
+                ),
+            )
+        self._schedule_vehicle_messages_task()
+
+    async def _vehicle_messages_timer_cb(self, _now) -> None:
+        if self._timers.closing:
+            return
+        self._schedule_vehicle_messages_task()
+
+    @callback
+    def _schedule_vehicle_messages_task(self) -> None:
+        if self._timers.closing:
+            return
+        if self._messages_task is not None and not self._messages_task.done():
+            return
+        coro = self._async_run_vehicle_messages_bg()
+        task = (
+            self.hass.async_create_background_task(coro, f"{DOMAIN}_vehicle_messages")
+            if hasattr(self.hass, "async_create_background_task")
+            else self.hass.async_create_task(coro)
+        )
+        if not task.done():
+            self._messages_task = task
+
+    async def _async_run_vehicle_messages_bg(self) -> None:
+        cur = asyncio.current_task()
+        if cur is not None and self._messages_task is None:
+            self._messages_task = cur
+        try:
+            await self._async_poll_vehicle_messages()
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:  # noqa: BLE001 — background task must not leak unhandled errors
+            _LOGGER.warning("Lepas: vehicle messages poll failed (%s)", type(err).__name__)
+        finally:
+            if self._messages_task is cur:
+                self._messages_task = None
+
+    async def _async_poll_vehicle_messages(self) -> None:
+        if self._timers.closing:
+            return
+        async with self._messages_http_lock:
+            if self._timers.closing:
+                return
+            from .core import wake
+
+            # Controlled exception to AB-LEP-001: accessory inbox errors must never raise
+            # ConfigEntryAuthFailed so core telemetry and commands keep running.
+            try:
+                access_token = await self.hass.async_add_executor_job(
+                    wake._access_token, self.ctx
+                )
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Lepas: messages token read failed (%s)", type(err).__name__)
+                return
+            if self._timers.closing or not access_token:
+                return
+
+            token_box = {"token": access_token}
+
+            async def _refresh_token_cb() -> str | None:
+                async with self._messages_refresh_lock:
+                    if self._timers.closing:
+                        return None
+                    try:
+                        ok_ref, _motivo = await self.hass.async_add_executor_job(
+                            wake._refresh_token_detail, self.ctx
+                        )
+                    except Exception as err:  # noqa: BLE001
+                        _LOGGER.debug(
+                            "Lepas: messages token refresh failed (%s)", type(err).__name__
+                        )
+                        return None
+                    if self._timers.closing or not ok_ref:
+                        return None
+                    try:
+                        new_tok = await self.hass.async_add_executor_job(
+                            wake._access_token, self.ctx
+                        )
+                    except Exception as err:  # noqa: BLE001
+                        _LOGGER.debug(
+                            "Lepas: messages token reread failed (%s)", type(err).__name__
+                        )
+                        return None
+                    if new_tok:
+                        token_box["token"] = new_tok
+                    return new_tok
+
+            session = async_get_clientsession(self.hass)
+            ok, has_unread = await async_check_messages_unread(
+                session,
+                self.ctx,
+                token_box["token"],
+                refresh_token_fn=_refresh_token_cb,
+            )
+            if self._timers.closing or not ok:
+                return
+
+            now_mono = time.monotonic()
+            now_iso = _ensure_utc(dt_util.utcnow()).isoformat()
+            with self._messages_lock:
+                seeded = self._messages_seeded
+                last_full = self._messages_last_full_sync_mono
+            need_fetch = (
+                has_unread
+                or not seeded
+                or last_full == 0.0
+                or (now_mono - last_full) >= VEHICLE_MESSAGES_FULL_SYNC_S
+            )
+            if not need_fetch:
+                with self._messages_lock:
+                    changed = self._messages_has_unread != has_unread
+                    self._messages_has_unread = has_unread
+                    self._messages_last_sync = now_iso
+                    payload = self._messages_store_payload_locked() if changed else None
+                if payload is not None:
+                    await self._async_save_messages_store(payload)
+                    if not self._timers.closing:
+                        self.async_update_listeners()
+                return
+
+            records = await async_fetch_vehicle_messages(
+                session,
+                self.ctx,
+                token_box["token"],
+                page_no=1,
+                page_size=VEHICLE_MESSAGES_MAX_RECENT,
+                vin=self.vin,
+                refresh_token_fn=_refresh_token_cb,
+            )
+            if self._timers.closing or records is None:
+                return
+
+            now_wall = time.time()
+            events_to_fire: list[dict[str, Any]] = []
+            arm_alarm_until: float | None = None
+            with self._messages_lock:
+                was_seeded = self._messages_seeded
+                seen_set = set(self._messages_seen_ids)
+                new_msgs = [m for m in records if m["id"] not in seen_set]
+                self._messages_seen_ids = list(
+                    dict.fromkeys([m["id"] for m in records] + self._messages_seen_ids)
+                )[:VEHICLE_MESSAGES_MAX_SEEN]
+                self._messages_recent = [dict(m) for m in records[:VEHICLE_MESSAGES_MAX_RECENT]]
+                self._messages_seeded = True
+                self._messages_has_unread = bool(has_unread)
+                self._messages_last_sync = now_iso
+                self._messages_last_full_sync_mono = now_mono
+
+                if was_seeded:
+                    for msg in reversed(new_msgs):
+                        events_to_fire.append(
+                            {
+                                "id": msg["id"],
+                                "category": msg["category"],
+                                "title": msg["title"],
+                                "content": msg["content"],
+                                "timestamp": msg["timestamp"],
+                                "unread": msg["unread"],
+                            }
+                        )
+                        if (
+                            msg["category"] == "theft_alarm"
+                            and msg["send_time"] > 0
+                            and (msg["send_time"] + THEFT_ALARM_ACTIVE_WINDOW_S) > now_wall
+                            and msg["send_time"] >= self._theft_alarm_send_time
+                        ):
+                            self._theft_alarm_active_until = float(
+                                msg["send_time"] + THEFT_ALARM_ACTIVE_WINDOW_S
+                            )
+                            self._theft_alarm_send_time = msg["send_time"]
+                            self._theft_alarm_timestamp = msg["timestamp"]
+                            arm_alarm_until = self._theft_alarm_active_until
+
+                payload = self._messages_store_payload_locked()
+
+            if arm_alarm_until is not None and not self._timers.closing:
+                self._arm_theft_alarm_expiry(arm_alarm_until)
+            if not self._timers.closing:
+                for ev in events_to_fire:
+                    self.hass.bus.async_fire("lepas_vehicle_message", ev)
+            await self._async_save_messages_store(payload)
+            if not self._timers.closing:
+                self.async_update_listeners()
+
+    def _maybe_reset_theft_alarm(
+        self,
+        patch: dict[str, Any],
+        prev_door_lock: Any,
+        prev_engine_state: Any,
+        new_door_lock: Any,
+        new_engine_state: Any,
+    ) -> None:
+        from .entity import field_on
+
+        if not (
+            (field_on(prev_door_lock) is False and field_on(new_door_lock) is True)
+            or (field_on(prev_engine_state) is False and field_on(new_engine_state) is True)
+        ):
+            return
+        rt_patch = patch.get("realtime")
+        if "realtime" in patch and "msg_fields" not in patch and isinstance(rt_patch, dict):
+            raw_ts = _pick_field((rt_patch,), "resultTime")
+            if raw_ts is None:
+                raw_ts = _pick_field((rt_patch,), "collectTime")
+            if raw_ts is None:
+                raw_ts = _pick_field((rt_patch,), "time")
+            norm_ts = normalize_send_time(raw_ts)
+            event_ts = float(norm_ts) if norm_ts > 0 else time.time()
+        else:
+            event_ts = time.time()
+
+        cleared_payload: dict[str, Any] | None = None
+        with self._messages_lock:
+            if (
+                self._theft_alarm_active_until > time.time()
+                and event_ts >= self._theft_alarm_send_time
+            ):
+                self._theft_alarm_active_until = 0.0
+                self._theft_alarm_send_time = 0
+                self._theft_alarm_timestamp = None
+                cleared_payload = self._messages_store_payload_locked()
+
+        if cleared_payload is not None:
+            self._timers.cancel(THEFT_ALARM_EXPIRY)
+            if not self._timers.closing:
+                coro = self._async_save_messages_store(cleared_payload)
+                if hasattr(self.hass, "async_create_background_task"):
+                    self.hass.async_create_background_task(coro, f"{DOMAIN}_messages_save")
+                else:
+                    self.hass.async_create_task(coro)
 
     def _compute_recall_timer_delay(self, now: datetime | None = None) -> float:
         now_utc = _ensure_utc(now if now is not None else dt_util.utcnow())
@@ -3366,6 +3792,10 @@ class LepasCoordinator(DataUpdateCoordinator):
             self.hass.loop.call_soon_threadsafe(self._cancel_recall_task_cb)
         except RuntimeError:
             pass
+        try:
+            self.hass.loop.call_soon_threadsafe(self._cancel_messages_task_cb)
+        except RuntimeError:
+            pass
         if self._diag_stop_unsub is not None:
             self._diag_stop_unsub()
             self._diag_stop_unsub = None
@@ -3767,6 +4197,12 @@ class LepasCoordinator(DataUpdateCoordinator):
         self.hass.loop.call_soon_threadsafe(self._apply_update, patch)
 
     def _apply_update(self, patch: dict) -> None:
+        prev_door_lock = _pick_field(
+            (self.data.get("fields"), self.data.get("realtime")), "doorLock"
+        )
+        prev_engine_state = _pick_field(
+            (self.data.get("fields"), self.data.get("realtime")), "engineState"
+        )
         if "realtime" in patch:
             self._last_seen_rt_ref = patch.get("realtime")
             self._last_charge_source_is_rt = True
@@ -3779,6 +4215,15 @@ class LepasCoordinator(DataUpdateCoordinator):
                     if k not in GEO_KEYS:
                         self._recent_mqtt_charge_fields[k] = str(v)
         self.data = {**self.data, **patch}
+        new_door_lock = _pick_field(
+            (self.data.get("fields"), self.data.get("realtime")), "doorLock"
+        )
+        new_engine_state = _pick_field(
+            (self.data.get("fields"), self.data.get("realtime")), "engineState"
+        )
+        self._maybe_reset_theft_alarm(
+            patch, prev_door_lock, prev_engine_state, new_door_lock, new_engine_state
+        )
         self._ingest_charging_stats_on_loop(patch)
         self.async_set_updated_data(self.data)
 

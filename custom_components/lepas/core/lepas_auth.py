@@ -140,7 +140,7 @@ def aes_cbc_password(password: str) -> str:
 # ── Firma app (POST: mappa valori vuota -> niente brackets/keys; GET: [valori] + header keys) ──
 def _normalize_sig_url(url_path: str) -> str:
     p = "/" + str(url_path or "").lstrip("/")
-    if p.startswith(("/tsp/", "/marketing/")):
+    if p.startswith(("/tsp/", "/marketing/", "/message/")):
         return "/" + p.split("/", 2)[2]
     return p
 

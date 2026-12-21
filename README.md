@@ -74,7 +74,7 @@ Before configuring the integration in Home Assistant, make sure you meet the fol
 
 ## Overview & Key Capabilities
 
-- **147 Active Entities Across 11 Platforms**: Covers `sensor` (54), `switch` (30), `binary_sensor` (26 active, plus `binary_sensor.lepas_sunroof_blind` disabled by default), `button` (17), `time` (10), `cover` (3), `number` (2), `select` (2), `climate` (1), `lock` (1), and `device_tracker` (1), with full **English**, **Italian**, and **Dutch** translations.
+- **161 Active Entities Across 11 Platforms** (162 total including `binary_sensor.lepas_sunroof_blind` disabled by default): Covers `sensor` (58), `switch` (32), `binary_sensor` (28 active, plus `binary_sensor.lepas_sunroof_blind` disabled by default), `button` (19), `time` (10), `number` (5), `cover` (3), `select` (3), `climate` (1), `lock` (1), and `device_tracker` (1), with full **English**, **Italian**, and **Dutch** translations.
 - **Matte Titanium Lovelace Card (`custom:lepas-card`)**:
   - **Responsive Layouts & Visual Editor**: Built-in `LepasCardEditor` with `auto | compact | cockpit` layouts (vertical 4-tab view on mobile/compact, and an equal-height horizontal 2-column desktop Cockpit pairing Hero + KPIs + Sync + compact **Statistics** summary on the left with a 3-tab operational switcher `Climate | Charging | Security` on the right and a `Scheduled Charging | Departures` switcher inside Charging) plus Sections grid support.
   - **Automatic Vehicle Color & Top-Down Blueprint**: Automatically detects vehicle paint from `vmc/queryList` (`Auto` swatch) or lets you pick from 5 Lepas L8 studio renders (`grey`, `teal`, `violet`, `black`, `white`), synchronized with an animated OEM top-down SUV SVG blueprint (doors, trunk, panoramic sunroof slide vs. tilt-ventilation, and 4-corner TPMS alerts).
@@ -90,6 +90,39 @@ Before configuring the integration in Home Assistant, make sure you meet the fol
   - **Climate & Comfort**: `climate.lepas_climate` synced with `frontSetTempLeft` / `frontSetTempRight` and vehicle-declared `maxAirDuration` (`5 / 10 / 15` min on Lepas L8), seat heating/ventilation, steering/defrost controls, and immediate ECU `reason` rollback (`car_in_use` aware).
   - **Closures & Lock Auto-Sync**: Remote locks, windows, panoramic sunroof, trunk, horn/lights, and remote start with guarded `A07900` wake-and-retry, automatic closure sync on vehicle lock (`sunroofState`, `sunshadeState`, and 4 windows), and fast passive `CMD_PROBE` (`+25 s`, `+90 s`) realtime settlement.
 - **GPS Location, 12V Battery Guard & Blueprints**: Tracks vehicle location (`device_tracker`) and `binary_sensor.lepas_at_home`, adapts polling to preserve the 12V auxiliary battery, and includes failure-notification blueprints in `blueprints/automation/lepas/` (`failed_command.yaml`, `comando_fallito.yaml`).
+
+## Vehicle Messages & Theft Alarm
+
+The integration reads the Chery/Lepas cloud vehicle inbox (`vehicleMessage`) and exposes two always-enabled entities (not gated by `vmc/queryVehicleAuthority` permissions):
+
+- **`sensor.lepas_last_vehicle_message`**: Latest sanitized message title (capped to 255 characters for Home Assistant state limits) with `category`, `content`, `timestamp`, `unread`, `has_unread`, `recent_messages` (up to 10 items), and `last_sync` attributes.
+- **`binary_sensor.lepas_theft_alarm`** (`safety`): Turns `on` when a new `theft_alarm` message arrives, exposing `timestamp`, `last_title`, and `last_content` attributes. It resets automatically after **30 minutes** or on a subsequent door unlock / engine start event.
+
+Recognized message categories are `theft_alarm`, `battery_preheat`, `scheduled_climate`, and `other`.
+
+### Automation Event (`lepas_vehicle_message`)
+
+After the initial inbox seed (so historical messages never flood on first setup), every newly discovered message fires a `lepas_vehicle_message` event on the Home Assistant event bus with sanitized, VIN-redacted fields (`id`, `category`, `title`, `content`, `timestamp`, `unread`):
+
+```yaml
+automation:
+  - alias: "Lepas theft alarm alert"
+    trigger:
+      - platform: event
+        event_type: lepas_vehicle_message
+        event_data:
+          category: theft_alarm
+    action:
+      - service: notify.mobile_app_phone
+        data:
+          title: "{{ trigger.event.data.title }}"
+          message: "{{ trigger.event.data.content }}"
+```
+
+### Polling & Account Notes
+
+- **Cloud-only & non-destructive**: Polls `getUnread` every **2 minutes** and runs a `pagingToC` reconciliation every **15 minutes** (or immediately when unread messages are reported). Requests always send `isSetRead: false`, so messages remain unread in the official Lepas mobile app. No vehicle wake-up is sent, so 12V battery drain is zero.
+- **Owner vs. secondary/shared accounts**: The Chery/Lepas cloud only populates *Vehicle Messages* for the **owner account (`authorizeType: 0`)**. On **secondary/shared accounts (`authorizeType: 1`)**, the inbox stays empty without raising errors.
 
 ## Compact Summary Card (`custom:lepas-summary-card`)
 

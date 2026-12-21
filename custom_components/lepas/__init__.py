@@ -341,6 +341,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # viaggio. No-op se l'interruttore "Aggiornamento automatico" è spento (lo riavvia lo switch).
         coordinator.async_start_drive_watch()
         coordinator.async_start_departure_scheduler()
+        await coordinator.async_start_vehicle_messages()
         # ricarica l'entry quando l'utente cambia le opzioni (es. intervalli di poll)
         entry.async_on_unload(entry.add_update_listener(_async_options_updated))
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -642,6 +643,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await coordinator.async_flush_consumption()
             await coordinator.async_flush_charging_stats()
             await coordinator.async_flush_maintenance()
+            await coordinator.async_flush_messages()
         # P1-4/P2-6: in passato si ripulivano i segreti da `os.environ`, dove il
         # config flow li scriveva per passarli ai moduli core/. Non serve più — ed è la
         # garanzia più forte: con il contesto per-chiamata quei segreti nell'ambiente del

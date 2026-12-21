@@ -499,6 +499,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
         ents.append(LepasServiceRemainingKmSensor(coord))
     if entity_allowed(coord, "sensor", "service_remaining_days"):
         ents.append(LepasServiceRemainingDaysSensor(coord))
+    ents.append(LepasLastVehicleMessageSensor(coord))
     add(ents)
 
 
@@ -1791,5 +1792,47 @@ class LepasServiceRemainingDaysSensor(LepasEntity, SensorEntity):
             "last_service_date": snap.last_service_date,
             "interval_months": snap.interval_months,
             "warn_days": snap.warn_days,
+        }
+
+
+class LepasLastVehicleMessageSensor(LepasEntity, SensorEntity):
+    """Latest sanitized vehicle inbox message (cloud-only, never gated by 401)."""
+
+    _attr_icon = "mdi:message-text-outline"
+
+    def __init__(self, coord) -> None:
+        super().__init__(
+            coord,
+            "Lepas Last vehicle message",
+            "last_vehicle_message",
+            object_id=f"{ID_PREFIX}_last_vehicle_message",
+            entity_id_format=ENTITY_ID_FORMAT,
+            translation_key="last_vehicle_message",
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        last = self.coordinator.messages_snapshot().get("last_message")
+        title = last.get("title") if isinstance(last, dict) else None
+        text = str(title).strip() if title is not None else ""
+        # Home Assistant rejects entity states longer than 255 characters.
+        return text[:255] if text else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        snap = self.coordinator.messages_snapshot()
+        last = (
+            snap.get("last_message")
+            if isinstance(snap.get("last_message"), dict)
+            else {}
+        )
+        return {
+            "category": last.get("category"),
+            "content": last.get("content"),
+            "timestamp": last.get("timestamp"),
+            "unread": last.get("unread"),
+            "has_unread": bool(snap.get("has_unread")),
+            "recent_messages": snap.get("recent_messages") or [],
+            "last_sync": snap.get("last_sync"),
         }
 

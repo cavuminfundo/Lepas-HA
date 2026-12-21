@@ -209,6 +209,9 @@
       },
       "service_due": {
         "name": "Tagliando in scadenza"
+      },
+      "theft_alarm": {
+        "name": "Allarme antifurto"
       }
     },
     "button": {
@@ -519,6 +522,9 @@
       },
       "service_remaining_days": {
         "name": "Giorni al prossimo tagliando"
+      },
+      "last_vehicle_message": {
+        "name": "Ultimo messaggio veicolo"
       }
     },
     "switch": {
