@@ -158,6 +158,17 @@ def probe_once(ctx, publish, force=False, on_data=None):
                     data.update({k: v for k, v in payload.items() if k not in _COORD_KEYS})
                 else:
                     data.update(payload)
+        # /asd/travelManage/travelQuery (j3) è autorevole per il piano di partenza:
+        # impedisce a uno snapshot stantio di /asr/manager/realtime (j1) di sovrascriverlo.
+        if got3:
+            p3 = W._payload(j3)
+            if isinstance(p3, dict):
+                if "mainSwitcher" in p3:
+                    data["mainSwitcher"] = p3["mainSwitcher"]
+                if "appointmentTravelSetVOS" in p3:
+                    data["appointmentTravelSetVOS"] = p3["appointmentTravelSetVOS"]
+                elif str(p3.get("mainSwitcher")).strip().lower() in ("0", "false"):
+                    data.pop("appointmentTravelSetVOS", None)
         rich = _rich(data)
         has_geo = has_valid_geo(data)
         _log({"event": "probe", "ok": True, "realtime_code": c1, "location_code": c2,

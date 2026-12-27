@@ -1123,8 +1123,18 @@ class LepasDeparturePlan(_LepasRestoreSensor):
                 "synced_with_ha": self._synced_with_ha(None),
                 **pending_attrs,
             }
-        giorni = piano.get("travelDate")
-        giorni = list(giorni) if isinstance(giorni, list) else []
+        raw_giorni = piano.get("travelDate")
+        if raw_giorni is None:
+            raw_giorni = piano.get("travelWeekday")
+        if raw_giorni is None or raw_giorni == [] or (
+            isinstance(raw_giorni, str) and not raw_giorni.strip()
+        ):
+            giorni: list[int] = []
+        else:
+            try:
+                giorni = list(parse_days_input(raw_giorni))
+            except ValueError:
+                giorni = []
         attrs: dict = {"attiva": self._is_piano_attivo(piano)}
         orario, day_delta = _orario_locale(piano.get("travelTime"), getattr(self, "hass", None))
         if orario:

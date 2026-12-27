@@ -112,7 +112,7 @@ from .scheduler import (
 from .timers import (
     TimerRegistry, GRUPPO_POLL,
     KEEPALIVE, POLL, HV_POLL, STARTUP_PROBE, DRIVE_WATCH, AWAKE, DEPARTURE_TICK, CMD_PROBE,
-    CHARGE_PLUGIN_DEBOUNCE, RECALL_CHECK, VEHICLE_MESSAGES, THEFT_ALARM_EXPIRY,
+    CHARGE_PLUGIN_DEBOUNCE, RECALL_CHECK, VEHICLE_MESSAGES, THEFT_ALARM_EXPIRY, TRAVEL_REFRESH,
 )
 
 VEHICLE_MESSAGES_POLL_S = 120
@@ -446,6 +446,8 @@ def _parse_utc_iso(raw: str | None) -> datetime | None:
 
 class LepasCoordinator(DataUpdateCoordinator):
     """Tiene la connessione MQTT all'auto e lo stato; espone azioni via core/."""
+
+    _POST_SETTLE_TRAVEL_RETRY_DELAYS_S: tuple[float, ...] = (3.0, 8.0)
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         super().__init__(hass, _LOGGER, name=DOMAIN, update_interval=None)
@@ -2289,6 +2291,41 @@ class LepasCoordinator(DataUpdateCoordinator):
             rt.pop("appointmentTravelSetVOS", None)
         self._apply_update({"realtime": rt})
 
+    def _needs_travel_refresh_retry(self) -> bool:
+        return (
+            self._last_synced_native_dep_sig is not None
+            and self._car_native_departure_sig() != self._last_synced_native_dep_sig
+        )
+
+    def _schedule_travel_refresh_retry(self, stage: int) -> None:
+        if (
+            self._timers.closing
+            or stage < 0
+            or stage >= len(self._POST_SETTLE_TRAVEL_RETRY_DELAYS_S)
+        ):
+            return
+        delay = self._POST_SETTLE_TRAVEL_RETRY_DELAYS_S[stage]
+        self._timers.arm(
+            TRAVEL_REFRESH,
+            lambda: async_call_later(
+                self.hass,
+                delay,
+                functools.partial(self._travel_refresh_retry_cb, stage),
+            ),
+        )
+
+    async def _travel_refresh_retry_cb(self, stage: int, _now) -> None:
+        self._timers.cancel(TRAVEL_REFRESH)
+        if self._timers.closing:
+            return
+        await self._async_refresh_travel_appoint_realtime()
+        if (
+            not self._timers.closing
+            and self._needs_travel_refresh_retry()
+            and not self._timers.is_armed(TRAVEL_REFRESH)
+        ):
+            self._schedule_travel_refresh_retry(stage + 1)
+
     async def _post_settle_travel_refresh(self) -> None:
         if self._timers.closing:
             return
@@ -2296,6 +2333,8 @@ class LepasCoordinator(DataUpdateCoordinator):
             await self._settle_after_command()
             if not self._timers.closing:
                 await self._async_refresh_travel_appoint_realtime()
+                if not self._timers.closing and self._needs_travel_refresh_retry():
+                    self._schedule_travel_refresh_retry(0)
         except asyncio.CancelledError:
             return
 
@@ -2419,6 +2458,7 @@ class LepasCoordinator(DataUpdateCoordinator):
             self.async_update_listeners()
 
     async def _schedule_travel_refresh(self) -> None:
+        self._timers.cancel(TRAVEL_REFRESH)
         await self._async_refresh_travel_appoint_realtime()
         if not self._timers.closing and hasattr(self.hass, "async_create_background_task"):
             self.hass.async_create_background_task(

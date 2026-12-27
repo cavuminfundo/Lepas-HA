@@ -45,12 +45,21 @@ CHARGE_PLUGIN_DEBOUNCE = "charge_plugin_debounce"
 RECALL_CHECK = "recall_check"      # controllo richiami via VIN (non tocca l'auto, fuori da GRUPPO_POLL)
 VEHICLE_MESSAGES = "vehicle_messages"
 THEFT_ALARM_EXPIRY = "theft_alarm_expiry"
+TRAVEL_REFRESH = "travel_refresh"  # retry differito post-comando di travelQuery (read-only)
 
 # Timer legati all'interruttore «Aggiornamento automatico»: si spengono TUTTI insieme.
 # Il keep-alive NON è del gruppo — tiene viva la sessione (nessun contatto con l'auto) e
 # deve continuare anche a poll spento, altrimenti il token scadrebbe e l'utente si
 # ritroverebbe a rifare un OTP senza motivo.
-GRUPPO_POLL = (POLL, HV_POLL, STARTUP_PROBE, DRIVE_WATCH, CMD_PROBE, CHARGE_PLUGIN_DEBOUNCE)
+GRUPPO_POLL = (
+    POLL,
+    HV_POLL,
+    STARTUP_PROBE,
+    DRIVE_WATCH,
+    CMD_PROBE,
+    CHARGE_PLUGIN_DEBOUNCE,
+    TRAVEL_REFRESH,
+)
 
 
 class TimerRegistry:

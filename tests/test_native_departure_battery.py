@@ -1965,3 +1965,102 @@ async def test_native_departure_sync_skips_when_car_realtime_already_matches(has
     await coord.async_apply_departure_schedule()
     assert len(sent) == 1 and sent[0][0] == "partenza_prog_on"
 
+
+async def test_post_settle_travel_refresh_retries_until_car_matches(hass, monkeypatch):
+    """Dopo post-settle, se travelQuery è ancora stantio, arma retry differiti su TimerRegistry fino al match."""
+    import custom_components.lepas.coordinator as coord_mod
+    from custom_components.lepas import timers as timers_mod
+
+    rome = ZoneInfo("Europe/Rome")
+    hass.config.time_zone = "Europe/Rome"
+    monkeypatch.setattr(dt_util, "now", lambda: datetime(2026, 11, 16, 5, 0, tzinfo=rome))
+
+    coord = _make_coord(hass, entry_id="post_settle_retry")
+    coord.departure_weekly[1] = (True, 420)  # 07:00 CET = 06:00 UTC = 360
+
+    scheduled: list[tuple[float, object]] = []
+
+    def fake_call_later(_hass, delay, action):
+        scheduled.append((delay, action))
+
+        def _cancel() -> None:
+            return None
+
+        return _cancel
+
+    monkeypatch.setattr(coord_mod, "async_call_later", fake_call_later)
+
+    query_responses = [
+        {"mainSwitcher": 0},  # immediato
+        {"mainSwitcher": 0},  # post-settle
+        {  # retry 1: ora combacia
+            "mainSwitcher": 1,
+            "appointmentTravelSetVOS": [
+                {"planId": 1, "switcher": "1", "travelTime": "360", "travelWeekday": ["1"]}
+            ],
+        },
+    ]
+    calls: list[str] = []
+
+    async def fake_send(key: str, params: dict | None = None) -> str:
+        calls.append(f"send:{key}")
+        return "ok"
+
+    async def fake_settle() -> None:
+        calls.append("settle")
+
+    async def fake_query() -> dict:
+        calls.append("query")
+        return query_responses.pop(0)
+
+    monkeypatch.setattr(coord, "async_send_command", fake_send)
+    monkeypatch.setattr(coord, "_settle_after_command", fake_settle)
+    monkeypatch.setattr(coord, "async_query_travel_appoint", fake_query)
+
+    await coord.async_apply_departure_schedule()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    # Dopo query immediata + post-settle ancora stantio → timer di retry armato
+    assert hasattr(timers_mod, "TRAVEL_REFRESH")
+    assert coord._timers.is_armed(timers_mod.TRAVEL_REFRESH)
+    assert len(scheduled) == 1
+    assert scheduled[0][0] == 3.0
+    assert calls == ["send:partenza_prog_on", "query", "settle", "query"]
+
+    # Scatta il retry 1 → aggiorna realtime e non arma ulteriori retry perché ora combacia
+    retry_cb = scheduled[0][1]
+    await retry_cb(dt_util.now())
+    assert calls == ["send:partenza_prog_on", "query", "settle", "query", "query"]
+    assert coord.data["realtime"]["mainSwitcher"] == 1
+    assert coord.data["realtime"]["appointmentTravelSetVOS"][0]["travelWeekday"] == ["1"]
+    assert len(scheduled) == 1
+    assert not coord._timers.is_armed(timers_mod.TRAVEL_REFRESH)
+
+    # Con closing=True non deve armare nuovi retry
+    scheduled.clear()
+    coord._timers.close()
+    coord._schedule_travel_refresh_retry(0)
+    assert scheduled == []
+
+
+async def test_departure_plan_sensor_reads_travel_weekday_fallback(hass):
+    """LepasDeparturePlan.extra_state_attributes deve usare travelWeekday se travelDate manca."""
+    from custom_components.lepas.sensor import LepasDeparturePlan
+
+    hass.config.time_zone = "Europe/Rome"
+    coord = _make_coord(hass, entry_id="dep_sensor_weekday_fallback")
+    coord.data["realtime"] = {
+        "mainSwitcher": 1,
+        "appointmentTravelSetVOS": [
+            {"planId": 1, "switcher": "1", "travelTime": "745", "travelWeekday": ["1", "4"]}
+        ],
+    }
+
+    dp = LepasDeparturePlan(coord)
+    dp.hass = hass
+    attrs = dp.extra_state_attributes
+    assert attrs is not None
+    assert attrs["attiva"] is True
+    assert attrs["giorni"] == [1, 4]
+    assert attrs["giorni_testo"] == "lun, gio"
+

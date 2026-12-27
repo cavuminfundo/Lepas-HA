@@ -16,6 +16,22 @@ dell'integrazione: aggiorna da **HACS → Lepas Connect → Aggiorna**.
 
 ## [Non rilasciato]
 
+## v1.40.1 — 2026-12-27
+
+### 🇬🇧 English
+
+- **Scheduled Departure Read Sync Priority & Post-Settle Retry (`core/probe.py`, `timers.py`, `coordinator.py`, `sensor.py`)**:
+  - Fixed `probe_once()` merge priority so authoritative `/asd/travelManage/travelQuery` fields (`mainSwitcher`, `appointmentTravelSetVOS`) are no longer overwritten by stale `/asr/manager/realtime` snapshots while keeping `realtime` priority for telemetry, GPS, and battery fields. When `travelQuery` reports `mainSwitcher: 0` without `appointmentTravelSetVOS`, the stale plan from `realtime` is cleared.
+  - Added read-only deferred post-settle retries (`TRAVEL_REFRESH` in `TimerRegistry`, delays `3s` / `8s`) in `LepasCoordinator._post_settle_travel_refresh()` when the vehicle's `travelQuery` signature does not yet match the command just applied, stopping as soon as it matches or on teardown.
+  - Added `travelWeekday` fallback via `parse_days_input()` in `LepasDeparturePlan.extra_state_attributes` when `travelDate` is absent.
+
+### 🇮🇹 Italiano
+
+- **Priorità Lettura Partenza Programmata & Retry Post-Settle (`core/probe.py`, `timers.py`, `coordinator.py`, `sensor.py`)**:
+  - Corretta la priorità di merge in `probe_once()` affinché i campi autorevoli di `/asd/travelManage/travelQuery` (`mainSwitcher`, `appointmentTravelSetVOS`) non vengano più sovrascritti da uno snapshot stantio di `/asr/manager/realtime`, lasciando `realtime` prioritario per telemetria, GPS e batteria. Quando `travelQuery` restituisce `mainSwitcher: 0` senza `appointmentTravelSetVOS`, il vecchio piano proveniente da `realtime` viene rimosso.
+  - Aggiunti retry differiti di sola lettura (`TRAVEL_REFRESH` in `TimerRegistry`, attese `3s` / `8s`) in `LepasCoordinator._post_settle_travel_refresh()` quando la firma restituita da `travelQuery` non riflette ancora il comando appena inviato, fermandosi subito appena combacia o allo stop del coordinator.
+  - Aggiunto il fallback `travelDate` → `travelWeekday` tramite `parse_days_input()` in `LepasDeparturePlan.extra_state_attributes`.
+
 ## v1.40.0 — 2026-12-21
 
 ### 🇬🇧 English

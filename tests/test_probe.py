@@ -171,3 +171,60 @@ def test_sonda_offline_restituisce_has_geo_false(core, cloud):
     assert res["online"] is False
     assert res["got_data"] is False
     assert res["has_geo"] is False
+
+
+def test_probe_travel_query_overrides_stale_realtime_departure(core, cloud):
+    """travelQuery (j3) è autorevole per mainSwitcher/appointmentTravelSetVOS rispetto a realtime (j1)."""
+    probe = core["probe"]
+    ctx = _ctx()
+    cloud.on("/asr/manager/realtime", {"code": "000000", "data": {
+        "odometer": "2478",
+        "onlineStatus": "0",
+        "mainSwitcher": 0,
+        "appointmentTravelSetVOS": [
+            {"planId": 1, "switcher": 0, "travelTime": 1110, "travelDate": [1]}
+        ],
+    }})
+    cloud.on("/asc/vehicleControl/queryVehicleLocation", {"code": "A07900"})
+    cloud.on("/asd/travelManage/travelQuery", {"code": "000000", "data": {
+        "mainSwitcher": 1,
+        "appointmentTravelSetVOS": [
+            {"planId": 1, "switcher": "1", "travelTime": "745", "travelDate": [1, 4]}
+        ],
+    }})
+
+    ricevuti: dict = {}
+    res = probe.probe_once(ctx, lambda _m: None, force=True, on_data=ricevuti.update)
+
+    assert res["ok"] is True
+    assert res["got_data"] is True
+    assert ricevuti["odometer"] == "2478"
+    assert ricevuti["mainSwitcher"] == 1
+    assert ricevuti["appointmentTravelSetVOS"][0]["travelTime"] == "745"
+    assert ricevuti["appointmentTravelSetVOS"][0]["travelDate"] == [1, 4]
+
+
+def test_probe_travel_query_main_switcher_off_clears_stale_realtime_plan(core, cloud):
+    """Se travelQuery ritorna mainSwitcher=0 senza appointmentTravelSetVOS, rimuove il vecchio piano di realtime."""
+    probe = core["probe"]
+    ctx = _ctx()
+    cloud.on("/asr/manager/realtime", {"code": "000000", "data": {
+        "odometer": "2478",
+        "mainSwitcher": 1,
+        "appointmentTravelSetVOS": [
+            {"planId": 1, "switcher": "1", "travelTime": "745", "travelDate": [1, 4]}
+        ],
+    }})
+    cloud.on("/asc/vehicleControl/queryVehicleLocation", {"code": "A07900"})
+    cloud.on("/asd/travelManage/travelQuery", {"code": "000000", "data": {
+        "mainSwitcher": 0,
+    }})
+
+    ricevuti: dict = {}
+    res = probe.probe_once(ctx, lambda _m: None, force=True, on_data=ricevuti.update)
+
+    assert res["ok"] is True
+    assert res["got_data"] is True
+    assert ricevuti["odometer"] == "2478"
+    assert ricevuti["mainSwitcher"] == 0
+    assert "appointmentTravelSetVOS" not in ricevuti
